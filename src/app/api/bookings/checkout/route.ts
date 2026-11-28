@@ -1,96 +1,155 @@
 import { NextResponse } from 'next/server'
-import { createClient } from '@/lib/supabase/server'
 import Stripe from 'stripe'
+import { createClient } from '@/lib/supabase/server'
+
+const stripeSecretKey = process.env.STRIPE_SECRET_KEY
+const stripe = stripeSecretKey
+  ? new Stripe(stripeSecretKey, { apiVersion: '2025-02-24.acacia' })
+  : null
+
+const PLATFORM_FEE_PERCENT = 0.15
 
 export async function POST(request: Request) {
   try {
-    if (!process.env.STRIPE_SECRET_KEY) {
+    const supabase = await createClient()
+    const {
+      data: { user },
+    } = await supabase.auth.getUser()
+
+    if (!user) {
       return NextResponse.json(
-        { error: 'Server misconfiguration: STRIPE_SECRET_KEY is missing.' },
+        { error: 'Please log in before booking a pull up.' },
+        { status: 401 }
+      )
+    }
+
+    const body = await request.json()
+    const creatorId = String(body.creatorId || '').trim()
+    const mode = body.mode === 'schedule' ? 'schedule' : 'now'
+    const scheduledDate = body.scheduledDate ? String(body.scheduledDate) : null
+    const scheduledTime = body.scheduledTime ? String(body.scheduledTime) : null
+    const hours = Math.min(24, Math.max(1, Number(body.hours) || 1))
+    const location = String(body.location || '').trim()
+    const notes = body.notes ? String(body.notes).trim() : null
+
+    if (!creatorId || !location) {
+      return NextResponse.json(
+        { error: 'Creator and location are required.' },
+        { status: 400 }
+      )
+    }
+
+    if (creatorId === user.id) {
+      return NextResponse.json(
+        { error: 'You cannot book your own profile.' },
+        { status: 400 }
+      )
+    }
+
+    const { data: creator, error: creatorError } = await supabase
+      .from('profiles')
+      .select('id, username, full_name, hourly_rate, stripe_account_id')
+      .eq('id', creatorId)
+      .maybeSingle()
+
+    if (creatorError || !creator) {
+      return NextResponse.json(
+        { error: 'Talent profile not found.' },
+        { status: 404 }
+      )
+    }
+
+    const hourlyRateDollars = Number(creator.hourly_rate) || 0
+    const hourlyRateCents = Math.round(hourlyRateDollars * 100)
+    const totalAmountCents = hourlyRateCents * hours
+
+    const { data: booking, error: insertError } = await supabase
+      .from('bookings')
+      .insert({
+        buyer_id: user.id,
+        creator_id: creator.id,
+        mode,
+        scheduled_date: mode === 'schedule' ? scheduledDate : null,
+        scheduled_time: mode === 'schedule' ? scheduledTime : null,
+        hours,
+        location,
+        notes,
+        hourly_rate_cents: hourlyRateCents,
+        total_amount_cents: totalAmountCents,
+        status: totalAmountCents > 0 ? 'pending_payment' : 'accepted',
+      })
+      .select('id')
+      .single()
+
+    if (insertError || !booking) {
+      return NextResponse.json(
+        { error: insertError?.message || 'Could not save booking.' },
         { status: 500 }
       )
     }
 
-    const stripe = new Stripe(process.env.STRIPE_SECRET_KEY, {
-      apiVersion: '2026-01-28' as any,
-    })
-
-    const supabase = await createClient()
-
-    const authHeader = request.headers.get('authorization')
-    const token = authHeader?.startsWith('Bearer ') ? authHeader.slice(7) : undefined
-
-    let user = null
-    if (token) {
-      const { data } = await supabase.auth.getUser(token)
-      user = data.user
-    }
-    if (!user) {
-      const { data } = await supabase.auth.getUser()
-      user = data.user
+    if (!stripe || totalAmountCents <= 0) {
+      return NextResponse.json({
+        bookingId: booking.id,
+        checkoutUrl: null,
+      })
     }
 
-    if (!user) {
-      return NextResponse.json({ error: 'Unauthorized: No active user session found.' }, { status: 401 })
-    }
+    const origin =
+      request.headers.get('origin') ||
+      process.env.NEXT_PUBLIC_SITE_URL ||
+      'http://localhost:3000'
 
-    const body = await request.json()
-    const {
-      creatorId,
-      venueName,
-      eventAddress,
-      venueLat,
-      venueLng,
-      scheduledAt,
-      creatorPayout,
-    } = body
+    const creatorName = creator.full_name || creator.username || 'PULL UP Talent'
+    const applicationFeeAmount = Math.round(totalAmountCents * PLATFORM_FEE_PERCENT)
 
-    if (!creatorId || !venueName || !eventAddress || !creatorPayout) {
-      return NextResponse.json({ error: 'Missing required booking fields.' }, { status: 400 })
-    }
-
-    const payoutAmount = Number(creatorPayout)
-    const platformFee = Math.round(payoutAmount * 0.15 * 100) / 100
-    const totalAmount = payoutAmount + platformFee
-    const handshakePin = Math.floor(1000 + Math.random() * 9000).toString()
-
-    const appUrl = process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000'
-
-    const session = await stripe.checkout.sessions.create({
+    const sessionParams: Stripe.Checkout.SessionCreateParams = {
       mode: 'payment',
+      success_url: `${origin}/u/${creator.username || creator.id}?booked=${booking.id}&session_id={CHECKOUT_SESSION_ID}`,
+      cancel_url: `${origin}/u/${creator.username || creator.id}?canceled=${booking.id}`,
+      customer_email: user.email,
+      metadata: {
+        booking_id: booking.id,
+        buyer_id: user.id,
+        creator_id: creator.id,
+      },
       line_items: [
         {
           price_data: {
             currency: 'usd',
             product_data: {
-              name: `PULL UP Appearance — ${venueName}`,
-              description: `Escrow-protected creator appearance at ${eventAddress}`,
+              name: `PULL UP with ${creatorName} (${hours} hr${hours > 1 ? 's' : ''})`,
+              description: `${mode === 'now' ? 'Immediate dispatch' : `Scheduled ${scheduledDate || ''} ${scheduledTime || ''}`} · ${location}`,
             },
-            unit_amount: Math.round(totalAmount * 100),
+            unit_amount: totalAmountCents,
           },
           quantity: 1,
         },
       ],
-      metadata: {
-        buyer_id: user.id,
-        creator_id: creatorId,
-        venue_name: venueName,
-        event_address: eventAddress,
-        venue_lat: String(venueLat || ''),
-        venue_lng: String(venueLng || ''),
-        scheduled_at: scheduledAt || new Date().toISOString(),
-        creator_payout: String(payoutAmount),
-        platform_fee: String(platformFee),
-        total_amount: String(totalAmount),
-        handshake_pin: handshakePin,
-      },
-      success_url: `${appUrl}/dashboard/telemetry?checkout=success`,
-      cancel_url: `${appUrl}/dashboard/book?checkout=cancelled`,
-    })
+    }
 
-    return NextResponse.json({ url: session.url })
-  } catch (err: any) {
-    console.error('Checkout session error:', err)
-    return NextResponse.json({ error: err.message }, { status: 500 })
+    if (creator.stripe_account_id) {
+      sessionParams.payment_intent_data = {
+        application_fee_amount: applicationFeeAmount,
+        transfer_data: {
+          destination: creator.stripe_account_id,
+        },
+      }
+    }
+
+    const session = await stripe.checkout.sessions.create(sessionParams)
+
+    await supabase
+      .from('bookings')
+      .update({ stripe_session_id: session.id })
+      .eq('id', booking.id)
+
+    return NextResponse.json({
+      bookingId: booking.id,
+      checkoutUrl: session.url,
+    })
+  } catch (err) {
+    const message = err instanceof Error ? err.message : 'Checkout failed.'
+    return NextResponse.json({ error: message }, { status: 500 })
   }
 }

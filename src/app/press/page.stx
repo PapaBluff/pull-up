@@ -1,0 +1,18 @@
+import InfoShell from '@/components/InfoShell'
+
+export default function PressPage() {
+  return (
+    <InfoShell title="Press" subtitle="Media inquiries, brand assets, and company updates.">
+      <p>
+        For interviews, press kits, logos, or founder commentary on Papa Bluff and PULL UP,
+        reach out directly to our media desk.
+      </p>
+      <div className="rounded-2xl border border-neutral-800 bg-neutral-950 p-5 space-y-1">
+        <div className="text-xs font-bold uppercase tracking-wider text-neutral-500">
+          MEDIA CONTACT
+        </div>
+        <div className="text-base font-bold text-white">press@papabluff.com</div>
+      </div>
+    </InfoShell>
+  )
+}

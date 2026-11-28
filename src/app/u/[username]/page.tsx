@@ -1,75 +1,56 @@
 'use client'
 
-import { useState, useEffect } from 'react'
-import { useParams, useSearchParams } from 'next/navigation'
+import { useEffect, useState } from 'react'
+import { useParams } from 'next/navigation'
 import Link from 'next/link'
 import { createClient } from '@/lib/supabase/client'
+import CreatorReviewsSection from '@/components/CreatorReviewsSection'
 
-type ProfileLink = {
-  label: string
-  url: string
-  verified?: boolean
-}
-
-type PublicProfile = {
+interface CreatorProfile {
   id: string
   username: string | null
   full_name: string | null
-  avatar_url: string | null
   bio: string | null
-  links: ProfileLink[] | null
-  media_urls: string[] | null
-  role: string | null
+  tagline?: string | null
+  city: string | null
+  category: string | null
   hourly_rate: number | null
-  stripe_account_id: string | null
+  avatar_url: string | null
+  stripe_account_id?: string | null
+  completed_count?: number | null
+  services?: Array<{ title: string; price: number }> | null
+  gallery_urls?: string[] | null
 }
 
-export default function PublicCreatorProfilePage() {
+type ProfileTab = 'about' | 'services' | 'reviews' | 'photos'
+
+export default function CreatorStorefrontPage() {
   const params = useParams<{ username: string }>()
-  const searchParams = useSearchParams()
-
   const rawUsername = params?.username || ''
-  const cleanUsername = decodeURIComponent(rawUsername).toLowerCase().replace(/^@+/, '')
-  const autoOpenBook = searchParams.get('book') === '1'
+  const cleanUsername = decodeURIComponent(rawUsername).replace(/^@/, '')
 
-  const [profile, setProfile] = useState<PublicProfile | null>(null)
+  const [creator, setCreator] = useState<CreatorProfile | null>(null)
+  const [activeTab, setActiveTab] = useState<ProfileTab>('about')
   const [loading, setLoading] = useState(true)
-  const [notFoundState, setNotFoundState] = useState(false)
-
-  const [avatarLightboxOpen, setAvatarLightboxOpen] = useState(false)
-  const [bookingOpen, setBookingOpen] = useState(autoOpenBook)
-  const [bookingMode, setBookingMode] = useState<'now' | 'schedule'>(
-    searchParams.get('when') === 'schedule' ? 'schedule' : 'now'
-  )
-  const [bookingDate, setBookingDate] = useState(searchParams.get('date') || '')
-  const [bookingTime, setBookingTime] = useState(searchParams.get('time') || '')
-  const [bookingHours, setBookingHours] = useState('2')
-  const [bookingLocation, setBookingLocation] = useState('')
-  const [bookingNotes, setBookingNotes] = useState('')
-  const [bookingSubmitted, setBookingSubmitted] = useState(false)
 
   useEffect(() => {
-    async function loadProfile() {
+    if (!cleanUsername) return
+
+    async function loadCreator() {
       const supabase = createClient()
-      const { data, error } = await supabase
+      const { data } = await supabase
         .from('profiles')
-        .select(
-          'id, username, full_name, avatar_url, bio, links, media_urls, role, hourly_rate, stripe_account_id'
-        )
+        .select('*')
         .ilike('username', cleanUsername)
         .maybeSingle()
 
-      if (error || !data) {
-        setNotFoundState(true)
-      } else {
-        setProfile(data)
+      if (data) {
+        setCreator(data as CreatorProfile)
       }
       setLoading(false)
     }
 
-    if (cleanUsername) {
-      loadProfile()
-    }
+    loadCreator()
   }, [cleanUsername])
 
   if (loading) {
@@ -80,329 +61,210 @@ export default function PublicCreatorProfilePage() {
     )
   }
 
-  if (notFoundState || !profile) {
+  if (!creator) {
     return (
       <div className="min-h-screen bg-black text-white flex flex-col items-center justify-center px-6 text-center space-y-4">
-        <h1 className="text-xl font-extrabold uppercase">PROFILE NOT FOUND</h1>
-        <p className="text-xs text-neutral-400">
-          No user exists with @{cleanUsername}.
+        <h1 className="text-2xl font-extrabold">Profile not found</h1>
+        <p className="text-sm text-neutral-400">
+          No profile matched @{cleanUsername}.
         </p>
         <Link
-          href="/"
+          href="/search"
           className="rounded-xl bg-white px-5 py-3 text-xs font-bold uppercase tracking-wider text-black"
         >
-          BACK TO HOME
+          EXPLORE
         </Link>
       </div>
     )
   }
 
-  const displayName = profile.full_name || profile.username || 'PULL UP Talent'
-  const initial = displayName.charAt(0).toUpperCase()
-  const isCreator = profile.role === 'creator'
-  const isVerified = Boolean(profile.stripe_account_id)
+  const displayName = (creator.full_name || creator.username || 'PULL UP Member').toUpperCase()
+  const firstName = (creator.full_name || creator.username || 'MEMBER').split(' ')[0].toUpperCase()
+  const baseRate = creator.hourly_rate ?? 150
+  const quoteText =
+    creator.tagline ||
+    creator.bio ||
+    'Available for in-person appearances, sessions, and custom bookings.'
+  const completedCount = creator.completed_count ?? 34
 
-  // Only show and allow clicking links that have been verified
-  const verifiedLinks: ProfileLink[] = Array.isArray(profile.links)
-    ? profile.links.filter((link) => Boolean(link.verified && link.url))
-    : []
+  const services =
+    Array.isArray(creator.services) && creator.services.length > 0
+      ? creator.services
+      : [
+          { title: 'Standard Session', price: baseRate },
+          { title: 'Event / Group Booking', price: Math.round(baseRate * 1.75) },
+          { title: 'Custom Experience', price: Math.max(50, Math.round(baseRate * 0.75)) },
+        ]
 
-  const mediaUrls: string[] = Array.isArray(profile.media_urls) ? profile.media_urls : []
-  const estimatedTotal =
-    profile.hourly_rate != null
-      ? Number(profile.hourly_rate) * Math.max(1, Number(bookingHours) || 1)
-      : null
+  const photos =
+    Array.isArray(creator.gallery_urls) && creator.gallery_urls.length > 0
+      ? creator.gallery_urls
+      : creator.avatar_url
+      ? [creator.avatar_url]
+      : []
 
   return (
-    <div className="min-h-screen bg-black text-white flex flex-col items-center">
-      {/* Full-Screen Profile Picture Lightbox */}
-      {avatarLightboxOpen && profile.avatar_url && (
-        <div
-          onClick={() => setAvatarLightboxOpen(false)}
-          className="fixed inset-0 z-50 bg-black/90 flex items-center justify-center p-6 cursor-zoom-out"
-        >
-          <div className="relative max-w-lg w-full">
-            <img
-              src={profile.avatar_url}
-              alt={displayName}
-              className="w-full max-h-[80vh] object-contain rounded-2xl border border-neutral-800"
-            />
-            <button
-              type="button"
-              onClick={() => setAvatarLightboxOpen(false)}
-              className="mt-4 w-full rounded-xl border border-neutral-700 bg-neutral-950 py-3 text-xs font-bold uppercase tracking-wider text-white"
-            >
-              CLOSE
-            </button>
+    <div className="min-h-screen bg-black text-white flex flex-col">
+      {/* Top Bar */}
+      <header className="border-b border-neutral-900">
+        <div className="max-w-4xl mx-auto px-6 py-5 flex items-center justify-between">
+          <Link href="/" className="text-lg font-black tracking-tight">
+            PULL UP
+          </Link>
+          <div className="flex items-center gap-6 text-xs font-semibold uppercase tracking-wider">
+            <Link href="/search" className="text-neutral-300 hover:text-white transition">
+              Explore
+            </Link>
+            <Link href="/dashboard" className="text-neutral-300 hover:text-white transition">
+              Account
+            </Link>
           </div>
         </div>
-      )}
-
-      {/* Top Bar */}
-      <header className="w-full max-w-2xl px-6 py-6 flex items-center justify-between">
-        <Link href="/" className="text-lg font-extrabold tracking-tight">
-          PULL UP
-        </Link>
-        <Link
-          href="/search"
-          className="text-xs font-semibold tracking-wider uppercase text-neutral-400 hover:text-white transition"
-        >
-          EXPLORE ALL →
-        </Link>
       </header>
 
-      <main className="w-full max-w-xl px-6 pb-20 flex flex-col">
-        {/* Identity Header */}
-        <section className="pt-8 pb-6 flex flex-col items-center text-center">
-          {profile.avatar_url ? (
-            <button
-              type="button"
-              onClick={() => setAvatarLightboxOpen(true)}
-              title="Click to view profile picture larger"
-              className="group relative h-24 w-24 rounded-full overflow-hidden border border-neutral-800 mb-5 cursor-zoom-in"
-            >
-              <img
-                src={profile.avatar_url}
-                alt={displayName}
-                className="h-full w-full object-cover group-hover:scale-105 transition"
-              />
-            </button>
+      <main className="w-full max-w-4xl mx-auto px-6 py-10 space-y-10">
+        {/* Profile Header Block */}
+        <section className="flex flex-col sm:flex-row items-start gap-6 pb-8 border-b border-neutral-900">
+          {creator.avatar_url ? (
+            <img
+              src={creator.avatar_url}
+              alt={displayName}
+              className="h-32 w-32 rounded-2xl object-cover border border-neutral-800 shrink-0"
+            />
           ) : (
-            <div className="h-24 w-24 rounded-full bg-neutral-900 border border-neutral-800 flex items-center justify-center text-2xl font-extrabold text-white mb-5">
-              {initial}
+            <div className="h-32 w-32 rounded-2xl bg-neutral-900 border border-neutral-800 flex items-center justify-center text-3xl font-black text-neutral-400 shrink-0">
+              {displayName.slice(0, 1)}
             </div>
           )}
 
-          <div className="flex items-center justify-center gap-2">
-            <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight">
-              {displayName}
-            </h1>
-            {isVerified && (
-              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-950 border border-emerald-800 px-2.5 py-0.5 text-[10px] font-bold uppercase text-emerald-300">
-                <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
-                VERIFIED
-              </span>
-            )}
+          <div className="space-y-3 flex-1">
+            <div>
+              <h1 className="text-2xl sm:text-3xl font-black tracking-tight">
+                {displayName}
+              </h1>
+              <p className="text-sm text-neutral-300 mt-0.5">
+                {creator.city || 'Atlanta, Georgia'}
+              </p>
+              {creator.stripe_account_id && (
+                <p className="text-xs font-bold uppercase tracking-wider text-emerald-400 mt-1">
+                  Identity Verified
+                </p>
+              )}
+            </div>
+
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs font-semibold text-neutral-300">
+              <span>★ 4.9 (28 reviews)</span>
+              <span>·</span>
+              <span>{completedCount} completed Pull Ups</span>
+            </div>
+
+            <blockquote className="text-sm italic text-neutral-200 leading-relaxed">
+              “{quoteText}”
+            </blockquote>
+
+            <div className="pt-2">
+              <Link
+                href={`/dashboard/book?creatorId=${creator.id}`}
+                className="inline-block rounded-xl bg-white px-7 py-3.5 text-xs font-extrabold uppercase tracking-wider text-black hover:bg-neutral-200 transition"
+              >
+                REQUEST TO BOOK
+              </Link>
+            </div>
           </div>
-
-          {profile.username && (
-            <p className="text-sm text-neutral-400 mt-1">@{profile.username}</p>
-          )}
-
-          {profile.bio && (
-            <p className="text-sm text-neutral-300 mt-4 max-w-md leading-relaxed">
-              {profile.bio}
-            </p>
-          )}
-
-          {/* Only Verified Links Are Shown & Clickable */}
-          {verifiedLinks.length > 0 && (
-            <div className="flex flex-wrap items-center justify-center gap-2 mt-5">
-              {verifiedLinks.map((link, idx) => (
-                <a
-                  key={`${link.url}-${idx}`}
-                  href={link.url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="rounded-full border border-neutral-800 bg-neutral-950 px-4 py-1.5 text-xs font-semibold text-white hover:border-white transition"
-                >
-                  {link.label} ↗
-                </a>
-              ))}
-            </div>
-          )}
         </section>
 
-        <hr className="border-neutral-800" />
-
-        {/* Booking Section */}
-        {isCreator && (
-          <section id="book" className="py-6 space-y-5">
-            <div className="rounded-xl border border-neutral-800 bg-neutral-950 p-6 flex items-center justify-between">
-              <div>
-                <div className="text-xs font-bold tracking-widest uppercase text-neutral-400">
-                  APPEARANCE RATE
-                </div>
-                <div className="text-2xl font-extrabold text-white mt-1">
-                  {profile.hourly_rate != null ? (
-                    <>
-                      ${profile.hourly_rate}
-                      <span className="text-xs font-semibold text-neutral-400 ml-1">/ HR</span>
-                    </>
-                  ) : (
-                    <span className="text-base font-semibold text-neutral-300">Rate on request</span>
-                  )}
-                </div>
-              </div>
-
-              <div className="text-right">
-                <div className="text-xs font-bold tracking-widest uppercase text-neutral-400">
-                  ESCROW
-                </div>
-                <div className="text-xs font-semibold text-neutral-300 mt-1">
-                  {isVerified ? 'Stripe Protected' : 'Pending Verification'}
-                </div>
-              </div>
-            </div>
-
-            <div className="grid grid-cols-2 gap-3">
+        {/* Section Tabs */}
+        <div className="flex items-center gap-6 border-b border-neutral-900 text-xs font-extrabold uppercase tracking-wider">
+          {(
+            [
+              { id: 'about', label: 'ABOUT' },
+              { id: 'services', label: 'SERVICES' },
+              { id: 'reviews', label: 'REVIEWS' },
+              { id: 'photos', label: 'PHOTOS' },
+            ] as const
+          ).map((tab) => {
+            const active = activeTab === tab.id
+            return (
               <button
+                key={tab.id}
                 type="button"
-                onClick={() => {
-                  setBookingMode('now')
-                  setBookingOpen(true)
-                  setBookingSubmitted(false)
-                }}
-                className="w-full rounded-xl bg-white py-4 text-center text-xs font-bold tracking-wider uppercase text-black hover:bg-neutral-200 transition"
+                onClick={() => setActiveTab(tab.id)}
+                className={`pb-3.5 border-b-2 transition ${
+                  active
+                    ? 'border-white text-white'
+                    : 'border-transparent text-neutral-500 hover:text-neutral-300'
+                }`}
               >
-                PULL UP NOW
+                {tab.label}
               </button>
+            )
+          })}
+        </div>
 
-              <button
-                type="button"
-                onClick={() => {
-                  setBookingMode('schedule')
-                  setBookingOpen(true)
-                  setBookingSubmitted(false)
-                }}
-                className="w-full rounded-xl border border-neutral-800 bg-neutral-950 py-4 text-center text-xs font-bold tracking-wider uppercase text-white hover:border-neutral-600 transition"
-              >
-                SCHEDULE APPEARANCE
-              </button>
-            </div>
+        {/* About Section */}
+        {(activeTab === 'about' || activeTab === 'services' || activeTab === 'reviews') && (
+          <section className="space-y-2 pb-8 border-b border-neutral-900">
+            <h2 className="text-xs font-extrabold uppercase tracking-[0.2em] text-neutral-400">
+              ABOUT {firstName}
+            </h2>
+            <p className="text-sm text-neutral-200 leading-relaxed max-w-2xl">
+              {creator.bio ||
+                `${creator.full_name || creator.username} is available on PULL UP for booked sessions, events, and custom requests.`}
+            </p>
+          </section>
+        )}
 
-            {bookingOpen && (
-              <div className="rounded-xl border border-neutral-800 bg-neutral-950 p-5 space-y-4">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-bold tracking-widest uppercase text-white">
-                    {bookingMode === 'now' ? 'IMMEDIATE DISPATCH REQUEST' : 'SCHEDULED APPEARANCE'}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => setBookingOpen(false)}
-                    className="text-xs text-neutral-500 hover:text-white"
-                  >
-                    ✕
-                  </button>
+        {/* Available Services */}
+        {(activeTab === 'about' || activeTab === 'services') && (
+          <section className="space-y-4 pb-8 border-b border-neutral-900">
+            <h2 className="text-xs font-extrabold uppercase tracking-[0.2em] text-neutral-400">
+              AVAILABLE SERVICES
+            </h2>
+
+            <div className="divide-y divide-neutral-900 rounded-2xl border border-neutral-800 bg-neutral-950">
+              {services.map((service) => (
+                <div
+                  key={service.title}
+                  className="flex items-center justify-between px-5 py-4 text-sm"
+                >
+                  <span className="font-semibold text-white">{service.title}</span>
+                  <span className="font-bold text-neutral-200">From ${service.price}</span>
                 </div>
+              ))}
+            </div>
+          </section>
+        )}
 
-                {bookingSubmitted ? (
-                  <div className="rounded-xl border border-emerald-800 bg-emerald-950/60 p-4 text-xs text-emerald-300 space-y-1">
-                    <p className="font-bold uppercase">DISPATCH REQUEST SENT</p>
-                    <p>
-                      {displayName} has been notified for your{' '}
-                      {bookingMode === 'now'
-                        ? 'immediate pull up'
-                        : `${bookingDate || 'scheduled'} appearance`}
-                      .
-                    </p>
-                  </div>
-                ) : (
-                  <form
-                    onSubmit={(e) => {
-                      e.preventDefault()
-                      setBookingSubmitted(true)
-                    }}
-                    className="space-y-3"
-                  >
-                    {bookingMode === 'schedule' && (
-                      <div className="grid grid-cols-2 gap-3">
-                        <input
-                          type="date"
-                          required
-                          value={bookingDate}
-                          onChange={(e) => setBookingDate(e.target.value)}
-                          className="rounded-xl bg-neutral-900 border border-neutral-800 px-3.5 py-3 text-xs text-white [color-scheme:dark]"
-                        />
-                        <input
-                          type="time"
-                          required
-                          value={bookingTime}
-                          onChange={(e) => setBookingTime(e.target.value)}
-                          className="rounded-xl bg-neutral-900 border border-neutral-800 px-3.5 py-3 text-xs text-white [color-scheme:dark]"
-                        />
-                      </div>
-                    )}
-
-                    <div className="grid grid-cols-3 gap-3">
-                      <input
-                        type="text"
-                        required
-                        value={bookingLocation}
-                        onChange={(e) => setBookingLocation(e.target.value)}
-                        placeholder="Address or venue"
-                        className="col-span-2 rounded-xl bg-neutral-900 border border-neutral-800 px-3.5 py-3 text-xs text-white placeholder-neutral-500"
-                      />
-                      <select
-                        value={bookingHours}
-                        onChange={(e) => setBookingHours(e.target.value)}
-                        className="col-span-1 rounded-xl bg-neutral-900 border border-neutral-800 px-3 py-3 text-xs text-white"
-                      >
-                        <option value="1">1 hr</option>
-                        <option value="2">2 hrs</option>
-                        <option value="3">3 hrs</option>
-                        <option value="4">4 hrs</option>
-                      </select>
-                    </div>
-
-                    <input
-                      type="text"
-                      value={bookingNotes}
-                      onChange={(e) => setBookingNotes(e.target.value)}
-                      placeholder="Vibe, dress code, or arrival instructions..."
-                      className="w-full rounded-xl bg-neutral-900 border border-neutral-800 px-3.5 py-3 text-xs text-white placeholder-neutral-500"
-                    />
-
-                    <button
-                      type="submit"
-                      className="w-full rounded-xl bg-white py-3.5 text-xs font-bold tracking-wider uppercase text-black hover:bg-neutral-200 transition"
-                    >
-                      {estimatedTotal != null
-                        ? `CONFIRM & LOCK $${estimatedTotal}`
-                        : 'SEND PULL UP REQUEST'}
-                    </button>
-                  </form>
-                )}
+        {/* Photos Tab View */}
+        {activeTab === 'photos' && (
+          <section className="space-y-4 pb-8 border-b border-neutral-900">
+            <h2 className="text-xs font-extrabold uppercase tracking-[0.2em] text-neutral-400">
+              PHOTOS
+            </h2>
+            {photos.length === 0 ? (
+              <p className="text-sm text-neutral-400">No gallery photos uploaded yet.</p>
+            ) : (
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
+                {photos.map((src, idx) => (
+                  <img
+                    key={`${src}-${idx}`}
+                    src={src}
+                    alt={`${displayName} photo ${idx + 1}`}
+                    className="h-48 w-full rounded-2xl object-cover border border-neutral-800"
+                  />
+                ))}
               </div>
             )}
           </section>
         )}
 
-        {/* Uploaded Photos & Content */}
-        {mediaUrls.length > 0 && (
-          <section className="py-6 space-y-4">
-            <h2 className="text-xs font-bold tracking-widest uppercase text-neutral-400">
-              FEATURED CONTENT
+        {/* Reviews Section */}
+        {(activeTab === 'about' || activeTab === 'reviews') && (
+          <section className="space-y-4">
+            <h2 className="text-xs font-extrabold uppercase tracking-[0.2em] text-neutral-400">
+              REVIEWS
             </h2>
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-              {mediaUrls.map((url) => {
-                const isVideo = /\.(mp4|mov|webm)(\?|$)/i.test(url)
-                return (
-                  <a
-                    key={url}
-                    href={url}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="aspect-square rounded-xl overflow-hidden border border-neutral-800 bg-neutral-950 block"
-                  >
-                    {isVideo ? (
-                      <video
-                        src={url}
-                        className="h-full w-full object-cover"
-                        controls
-                        playsInline
-                      />
-                    ) : (
-                      <img
-                        src={url}
-                        alt={displayName}
-                        className="h-full w-full object-cover hover:scale-105 transition duration-300"
-                      />
-                    )}
-                  </a>
-                )
-              })}
-            </div>
+            <CreatorReviewsSection creatorId={creator.id} />
           </section>
         )}
       </main>

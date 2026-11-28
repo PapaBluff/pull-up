@@ -1,434 +1,344 @@
 'use client'
 
-import { useState, useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { createClient } from '@/lib/supabase/client'
 
-const CATEGORIES = [
-  { id: 'all', label: 'All' },
-  { id: 'home-help', label: 'Home Help' },
-  { id: 'social', label: 'Social' },
-  { id: 'creators', label: 'Creators' },
-  { id: 'learning', label: 'Learning' },
-  { id: 'experiences', label: 'Experiences' },
-]
-
-type FeaturedCreator = {
+interface TalentCardProfile {
   id: string
   username: string | null
   full_name: string | null
-  avatar_url: string | null
+  city: string | null
+  category: string | null
+  bio: string | null
   hourly_rate: number | null
-  stripe_account_id: string | null
+  avatar_url: string | null
 }
 
-function getDefaultDate() {
-  const tomorrow = new Date()
-  tomorrow.setDate(tomorrow.getDate() + 1)
-  return tomorrow.toISOString().split('T')[0]
-}
+const CATEGORIES = [
+  {
+    id: 'creators',
+    title: 'CREATORS',
+    subtitle: 'People',
+    queryCategory: 'creators',
+  },
+  {
+    id: 'help',
+    title: 'HELP',
+    subtitle: 'Services',
+    queryCategory: 'home-help',
+  },
+  {
+    id: 'experiences',
+    title: 'EXPERIENCES',
+    subtitle: 'Hangouts',
+    queryCategory: 'experiences',
+  },
+  {
+    id: 'entertainment',
+    title: 'ENTERTAINMENT',
+    subtitle: 'DJs / Hosts',
+    queryCategory: 'social',
+  },
+]
 
 export default function HomePage() {
   const router = useRouter()
+  const supabase = createClient()
 
-  const [urgency, setUrgency] = useState<'NOW' | 'SCHEDULE'>('NOW')
-  const [scheduledDate, setScheduledDate] = useState<string>(getDefaultDate)
-  const [scheduledTime, setScheduledTime] = useState<string>('19:00')
-
-  const [query, setQuery] = useState('')
-  const [selectedCategory, setSelectedCategory] = useState('all')
-
-  const [isLoggedIn, setIsLoggedIn] = useState(false)
-  const [currentUsername, setCurrentUsername] = useState<string | null>(null)
-  const [currentDisplayName, setCurrentDisplayName] = useState<string | null>(null)
-  const [currentAvatarUrl, setCurrentAvatarUrl] = useState<string | null>(null)
-  const [featured, setFeatured] = useState<FeaturedCreator[]>([])
+  const [whatQuery, setWhatQuery] = useState('')
+  const [whereQuery, setWhereQuery] = useState('Atlanta, GA')
+  const [whenDate, setWhenDate] = useState('')
+  const [user, setUser] = useState<{ id: string; email?: string } | null>(null)
+  const [nearbyPeople, setNearbyPeople] = useState<TalentCardProfile[]>([])
+  const [loadingPeople, setLoadingPeople] = useState(true)
 
   useEffect(() => {
-    async function loadSessionAndFeatured() {
-      const supabase = createClient()
+    async function loadHomeData() {
       const {
-        data: { user },
+        data: { user: currentUser },
       } = await supabase.auth.getUser()
 
-      if (user) {
-        setIsLoggedIn(true)
-        const { data: myProfile } = await supabase
-          .from('profiles')
-          .select('username, full_name, avatar_url')
-          .eq('id', user.id)
-          .maybeSingle()
-
-        setCurrentUsername(
-          myProfile?.username || user.user_metadata?.username || null
-        )
-        setCurrentDisplayName(
-          myProfile?.full_name || user.user_metadata?.full_name || user.email || null
-        )
-        setCurrentAvatarUrl(myProfile?.avatar_url || null)
-      } else {
-        setIsLoggedIn(false)
-        setCurrentUsername(null)
-        setCurrentDisplayName(null)
-        setCurrentAvatarUrl(null)
+      if (currentUser) {
+        setUser({ id: currentUser.id, email: currentUser.email })
       }
 
-      const { data: creators } = await supabase
+      let query = supabase
         .from('profiles')
-        .select('id, username, full_name, avatar_url, hourly_rate, stripe_account_id')
-        .eq('role', 'creator')
-        .order('created_at', { ascending: false })
+        .select('id, username, full_name, city, category, bio, hourly_rate, avatar_url')
+        .gt('hourly_rate', 0)
         .limit(4)
 
-      if (creators) {
-        setFeatured(creators)
+      if (currentUser?.id) {
+        query = query.neq('id', currentUser.id)
       }
+
+      const { data } = await query
+      if (data && data.length > 0) {
+        setNearbyPeople(data as TalentCardProfile[])
+      }
+      setLoadingPeople(false)
     }
 
-    loadSessionAndFeatured()
-  }, [])
-
-  async function handleSignOut() {
-    const supabase = createClient()
-    await supabase.auth.signOut()
-    setIsLoggedIn(false)
-    setCurrentUsername(null)
-    setCurrentDisplayName(null)
-    setCurrentAvatarUrl(null)
-    router.refresh()
-  }
-
-  function buildSearchParams(overrideCategory?: string) {
-    const params = new URLSearchParams()
-    if (query.trim()) params.set('q', query.trim())
-    params.set('when', urgency.toLowerCase())
-    if (urgency === 'SCHEDULE') {
-      if (scheduledDate) params.set('date', scheduledDate)
-      if (scheduledTime) params.set('time', scheduledTime)
-    }
-    const cat = overrideCategory ?? selectedCategory
-    if (cat && cat !== 'all') {
-      params.set('category', cat)
-    }
-    return params.toString()
-  }
+    loadHomeData()
+  }, [supabase])
 
   function handleSearchSubmit(e: React.FormEvent) {
     e.preventDefault()
-    router.push(`/search?${buildSearchParams()}`)
-  }
-
-  function handleCategoryClick(categoryId: string) {
-    setSelectedCategory(categoryId)
-    router.push(`/search?${buildSearchParams(categoryId)}`)
-  }
-
-  function buildPullUpHref(person: FeaturedCreator) {
     const params = new URLSearchParams()
-    params.set('book', '1')
-    params.set('when', urgency.toLowerCase())
-    if (urgency === 'SCHEDULE') {
-      if (scheduledDate) params.set('date', scheduledDate)
-      if (scheduledTime) params.set('time', scheduledTime)
+    if (whatQuery.trim()) params.set('q', whatQuery.trim())
+    if (whereQuery.trim()) params.set('where', whereQuery.trim())
+    if (whenDate) {
+      params.set('when', 'schedule')
+      params.set('date', whenDate)
+    } else {
+      params.set('when', 'now')
     }
-    if (person.username) {
-      return `/u/${person.username}?${params.toString()}`
-    }
-    const searchFallback = new URLSearchParams()
-    if (person.full_name) searchFallback.set('q', person.full_name)
-    searchFallback.set('when', urgency.toLowerCase())
-    return `/search?${searchFallback.toString()}`
+    router.push(`/search?${params.toString()}`)
   }
-
-  const todayMin = new Date().toISOString().split('T')[0]
-  const signedInLabel = currentUsername
-    ? `@${currentUsername}`
-    : currentDisplayName || 'SIGNED IN'
-  const signedInInitial = (currentDisplayName || currentUsername || 'U')
-    .charAt(0)
-    .toUpperCase()
 
   return (
-    <div className="min-h-screen bg-black text-white flex flex-col items-center">
-      {/* Top Navigation Bar */}
-      <header className="w-full max-w-2xl px-6 py-6 flex items-center justify-between gap-3">
-        <Link href="/" className="text-lg font-extrabold tracking-tight shrink-0">
-          PULL UP
-        </Link>
+    <div className="min-h-screen bg-black text-white flex flex-col">
+      {/* Top Navigation */}
+      <header className="border-b border-neutral-900">
+        <div className="max-w-6xl mx-auto px-6 py-5 flex items-center justify-between gap-4">
+          <Link href="/" className="text-xl font-black tracking-tight">
+            PULL UP
+          </Link>
 
-        {isLoggedIn ? (
-          <div className="flex items-center gap-2.5 sm:gap-3.5 flex-wrap justify-end">
-            {/* Signed-In User Indicator */}
-            <Link
-              href={currentUsername ? `/u/${currentUsername}` : '/dashboard/profile'}
-              className="inline-flex items-center gap-2 rounded-full bg-neutral-900 border border-neutral-800 px-3 py-1 text-[11px] font-bold text-white hover:border-neutral-600 transition"
-            >
-              {currentAvatarUrl ? (
-                <img
-                  src={currentAvatarUrl}
-                  alt={signedInLabel}
-                  className="h-4 w-4 rounded-full object-cover"
-                />
-              ) : (
-                <span className="h-4 w-4 rounded-full bg-emerald-500 text-black flex items-center justify-center text-[9px] font-extrabold">
-                  {signedInInitial}
-                </span>
-              )}
-              <span className="max-w-[110px] truncate">{signedInLabel}</span>
+          <nav className="flex items-center gap-6 text-xs font-semibold tracking-wider uppercase">
+            <Link href="/search" className="text-neutral-300 hover:text-white transition">
+              Explore
             </Link>
-
-            {currentUsername && (
+            <Link href="/profile" className="text-neutral-300 hover:text-white transition">
+              Become Available
+            </Link>
+            {user ? (
               <Link
-                href={`/u/${currentUsername}`}
-                className="text-xs font-semibold tracking-wider uppercase text-neutral-300 hover:text-white transition"
+                href="/dashboard"
+                className="rounded-lg bg-white px-4 py-2 text-black font-bold hover:bg-neutral-200 transition"
               >
-                MY PROFILE
+                Dashboard
               </Link>
+            ) : (
+              <>
+                <Link href="/login" className="text-neutral-300 hover:text-white transition">
+                  Log In
+                </Link>
+                <Link
+                  href="/signup"
+                  className="rounded-lg bg-white px-4 py-2 text-black font-bold hover:bg-neutral-200 transition"
+                >
+                  Sign Up
+                </Link>
+              </>
             )}
-
-            <Link
-              href="/dashboard/profile"
-              className="rounded-full border border-neutral-700 px-3 py-1.5 text-xs font-bold tracking-wider uppercase text-white hover:border-white transition"
-            >
-              EDIT PROFILE
-            </Link>
-
-            <button
-              type="button"
-              onClick={handleSignOut}
-              className="text-xs font-semibold tracking-wider uppercase text-neutral-400 hover:text-red-400 transition"
-            >
-              LOG OUT
-            </button>
-          </div>
-        ) : (
-          <div className="flex items-center gap-4">
-            <Link
-              href="/login"
-              className="text-xs font-semibold tracking-wider uppercase text-neutral-300 hover:text-white transition"
-            >
-              LOG IN
-            </Link>
-            <Link
-              href="/signup"
-              className="rounded-full bg-white px-4 py-1.5 text-xs font-bold tracking-wider uppercase text-black hover:bg-neutral-200 transition"
-            >
-              JOIN
-            </Link>
-          </div>
-        )}
+          </nav>
+        </div>
       </header>
 
-      <main className="w-full max-w-xl px-6 pb-20 flex flex-col">
-        {/* Hero & Dispatch Controls */}
-        <section className="pt-8 pb-8 space-y-6">
-          <div className="space-y-2">
-            <h1 className="text-3xl sm:text-4xl font-extrabold tracking-tight uppercase leading-none">
-              WHO IS PULLING UP?
+      <main className="flex-1">
+        {/* Hero + Search Card */}
+        <section className="max-w-4xl mx-auto px-6 pt-16 pb-16 border-b border-neutral-900">
+          <div className="text-center space-y-3 mb-10">
+            <h1 className="text-4xl sm:text-5xl font-black tracking-tight uppercase leading-tight">
+              Find the Right Person.
+              <br />
+              Make Something Happen.
             </h1>
-            <p className="text-sm text-neutral-400">
-              Book real people and creators for in-person appearances right now or on schedule.
-            </p>
           </div>
 
-          {/* NOW / SCHEDULE Switcher */}
-          <div className="grid grid-cols-2 rounded-xl border border-neutral-800 bg-neutral-950 p-1">
-            {(['NOW', 'SCHEDULE'] as const).map((mode) => (
+          <form
+            onSubmit={handleSearchSubmit}
+            className="rounded-3xl border border-neutral-800 bg-neutral-950 p-6 sm:p-8 space-y-5"
+          >
+            <div>
+              <label className="block text-xs font-bold uppercase tracking-wider text-neutral-300 mb-2">
+                Who or what are you looking for?
+              </label>
+              <input
+                type="text"
+                value={whatQuery}
+                onChange={(e) => setWhatQuery(e.target.value)}
+                placeholder="Photographer, chef, DJ, creator, someone to hang out..."
+                className="w-full rounded-xl border border-neutral-800 bg-black px-4 py-3.5 text-sm text-white placeholder-neutral-500 focus:border-white focus:outline-none transition"
+              />
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label className="block text-xs font-bold uppercase tracking-wider text-neutral-300 mb-2">
+                  Where?
+                </label>
+                <input
+                  type="text"
+                  value={whereQuery}
+                  onChange={(e) => setWhereQuery(e.target.value)}
+                  placeholder="Atlanta, GA"
+                  className="w-full rounded-xl border border-neutral-800 bg-black px-4 py-3.5 text-sm text-white placeholder-neutral-500 focus:border-white focus:outline-none transition"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold uppercase tracking-wider text-neutral-300 mb-2">
+                  When?
+                </label>
+                <input
+                  type="date"
+                  value={whenDate}
+                  onChange={(e) => setWhenDate(e.target.value)}
+                  className="w-full rounded-xl border border-neutral-800 bg-black px-4 py-3.5 text-sm text-white focus:border-white focus:outline-none transition"
+                />
+              </div>
+            </div>
+
+            <div className="pt-2 flex justify-center">
               <button
-                key={mode}
-                type="button"
-                onClick={() => setUrgency(mode)}
-                className={`py-2.5 rounded-lg text-xs font-bold tracking-wider uppercase transition ${
-                  urgency === mode
-                    ? 'bg-white text-black'
-                    : 'text-neutral-400 hover:text-white'
-                }`}
+                type="submit"
+                className="w-full sm:w-auto min-w-[220px] rounded-xl bg-white px-8 py-4 text-xs font-extrabold uppercase tracking-wider text-black hover:bg-neutral-200 transition"
               >
-                {mode}
+                FIND PEOPLE
               </button>
+            </div>
+          </form>
+        </section>
+
+        {/* What Do You Need? */}
+        <section className="max-w-6xl mx-auto px-6 py-14 border-b border-neutral-900">
+          <h2 className="text-center text-xs font-extrabold uppercase tracking-[0.2em] text-neutral-400 mb-8">
+            WHAT DO YOU NEED?
+          </h2>
+
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+            {CATEGORIES.map((cat) => (
+              <Link
+                key={cat.id}
+                href={`/search?category=${cat.queryCategory}`}
+                className="rounded-2xl border border-neutral-800 bg-neutral-950 p-6 flex flex-col justify-between gap-4 hover:border-neutral-600 transition"
+              >
+                <span className="text-sm font-black uppercase tracking-wider text-white">
+                  {cat.title}
+                </span>
+                <span className="text-xs font-semibold text-neutral-400">
+                  {cat.subtitle}
+                </span>
+              </Link>
             ))}
           </div>
+        </section>
 
-          {/* Interactive Calendar & Time Picker when SCHEDULE is selected */}
-          {urgency === 'SCHEDULE' && (
-            <div className="rounded-xl border border-neutral-800 bg-neutral-950 p-4 space-y-3">
-              <div className="text-[11px] font-bold tracking-widest uppercase text-neutral-400">
-                SELECT APPEARANCE DATE & TIME
-              </div>
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-[10px] font-bold uppercase tracking-wider text-neutral-500 mb-1">
-                    DATE
-                  </label>
-                  <input
-                    type="date"
-                    min={todayMin}
-                    value={scheduledDate}
-                    onChange={(e) => setScheduledDate(e.target.value)}
-                    className="w-full rounded-lg bg-neutral-900 border border-neutral-800 px-3 py-2.5 text-xs text-white focus:outline-none focus:border-white [color-scheme:dark]"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[10px] font-bold uppercase tracking-wider text-neutral-500 mb-1">
-                    TIME
-                  </label>
-                  <input
-                    type="time"
-                    value={scheduledTime}
-                    onChange={(e) => setScheduledTime(e.target.value)}
-                    className="w-full rounded-lg bg-neutral-900 border border-neutral-800 px-3 py-2.5 text-xs text-white focus:outline-none focus:border-white [color-scheme:dark]"
-                  />
-                </div>
-              </div>
-            </div>
-          )}
-
-          {/* Search Form */}
-          <form onSubmit={handleSearchSubmit} className="space-y-3">
-            <input
-              type="text"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search by name, @handle, or vibe..."
-              className="w-full rounded-xl bg-neutral-900 border border-neutral-800 px-4 py-3.5 text-sm text-white placeholder-neutral-500 focus:outline-none focus:border-white transition"
-            />
-            <button
-              type="submit"
-              className="w-full rounded-xl bg-white py-4 text-xs font-bold tracking-wider uppercase text-black hover:bg-neutral-200 transition"
+        {/* People Near You */}
+        <section className="max-w-6xl mx-auto px-6 py-14 border-b border-neutral-900">
+          <div className="flex items-center justify-between mb-8">
+            <h2 className="text-xs font-extrabold uppercase tracking-[0.2em] text-neutral-400">
+              PEOPLE NEAR YOU
+            </h2>
+            <Link
+              href="/search"
+              className="text-xs font-bold uppercase tracking-wider text-neutral-300 hover:text-white transition"
             >
-              {urgency === 'SCHEDULE'
-                ? `FIND TALENT FOR ${scheduledDate}`
-                : 'FIND SOMEONE'}
-            </button>
-          </form>
-
-          {/* Category Pills */}
-          <div className="flex gap-2 overflow-x-auto pb-1 no-scrollbar">
-            {CATEGORIES.map((cat) => {
-              const active = selectedCategory === cat.id
-              return (
-                <button
-                  key={cat.id}
-                  type="button"
-                  onClick={() => handleCategoryClick(cat.id)}
-                  className={`shrink-0 rounded-full px-4 py-2 text-xs font-semibold border transition ${
-                    active
-                      ? 'bg-white text-black border-white'
-                      : 'bg-neutral-950 text-neutral-300 border-neutral-800 hover:border-neutral-600'
-                  }`}
-                >
-                  {cat.label}
-                </button>
-              )
-            })}
+              See All →
+            </Link>
           </div>
-        </section>
 
-        <hr className="border-neutral-800" />
-
-        {/* Quick Feeds */}
-        <section className="py-6 grid grid-cols-3 gap-2.5">
-          <Link
-            href={`/search?${buildSearchParams()}&feed=available`}
-            className="rounded-xl border border-neutral-800 bg-neutral-950 p-3.5 text-center hover:border-neutral-600 transition"
-          >
-            <div className="text-[11px] font-bold tracking-wider uppercase text-white">
-              AVAILABLE NOW
+          {loadingPeople ? (
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+              {[1, 2, 3, 4].map((n) => (
+                <div
+                  key={n}
+                  className="h-72 rounded-2xl border border-neutral-900 bg-neutral-950 animate-pulse"
+                />
+              ))}
             </div>
-          </Link>
-
-          <Link
-            href={`/search?${buildSearchParams()}&feed=popular`}
-            className="rounded-xl border border-neutral-800 bg-neutral-950 p-3.5 text-center hover:border-neutral-600 transition"
-          >
-            <div className="text-[11px] font-bold tracking-wider uppercase text-white">
-              POPULAR
+          ) : nearbyPeople.length === 0 ? (
+            <div className="rounded-2xl border border-neutral-800 bg-neutral-950 p-10 text-center space-y-3">
+              <p className="text-sm font-semibold text-white">No available profiles listed yet</p>
+              <p className="text-xs text-neutral-400">
+                Set an hourly rate on your profile to appear on the board.
+              </p>
+              <Link
+                href="/profile"
+                className="inline-block rounded-xl bg-white px-5 py-2.5 text-xs font-bold uppercase tracking-wider text-black hover:bg-neutral-200 transition"
+              >
+                Set Your Rate
+              </Link>
             </div>
-          </Link>
+          ) : (
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+              {nearbyPeople.map((person) => {
+                const name = person.full_name || person.username || 'PULL UP Talent'
+                const initial = name.charAt(0).toUpperCase()
+                const profileHref = person.username
+                  ? `/u/${person.username}`
+                  : `/dashboard/book?creatorId=${person.id}`
 
-          <Link
-            href={`/search?${buildSearchParams()}&feed=recent`}
-            className="rounded-xl border border-neutral-800 bg-neutral-950 p-3.5 text-center hover:border-neutral-600 transition"
-          >
-            <div className="text-[11px] font-bold tracking-wider uppercase text-white">
-              NEW TALENT
-            </div>
-          </Link>
-        </section>
-
-        {/* Featured Creators Preview */}
-        {featured.length > 0 && (
-          <>
-            <hr className="border-neutral-800" />
-            <section className="py-6 space-y-3">
-              <div className="flex items-center justify-between">
-                <h2 className="text-xs font-bold tracking-widest uppercase text-neutral-400">
-                  ON DISPATCH
-                </h2>
-                <Link
-                  href={`/search?${buildSearchParams()}`}
-                  className="text-xs font-semibold text-neutral-400 hover:text-white transition"
-                >
-                  VIEW ALL →
-                </Link>
-              </div>
-
-              <div className="space-y-2.5">
-                {featured.map((person) => {
-                  const displayName = person.full_name || person.username || 'PULL UP Talent'
-                  const initial = displayName.charAt(0).toUpperCase()
-                  const profileHref = person.username
-                    ? `/u/${person.username}`
-                    : buildPullUpHref(person)
-
-                  return (
-                    <div
-                      key={person.id}
-                      className="rounded-xl border border-neutral-800 bg-neutral-950 p-4 flex items-center justify-between gap-4"
-                    >
-                      <Link href={profileHref} className="flex items-center gap-3 min-w-0 flex-1">
-                        {person.avatar_url ? (
-                          <img
-                            src={person.avatar_url}
-                            alt={displayName}
-                            className="h-10 w-10 rounded-full object-cover border border-neutral-800 shrink-0"
-                          />
-                        ) : (
-                          <div className="h-10 w-10 rounded-full bg-neutral-900 border border-neutral-800 flex items-center justify-center text-xs font-bold text-white shrink-0">
-                            {initial}
-                          </div>
-                        )}
-                        <div className="min-w-0">
-                          <div className="flex items-center gap-2">
-                            <span className="text-sm font-bold text-white truncate">
-                              {displayName}
-                            </span>
-                            {person.stripe_account_id && (
-                              <span className="h-2 w-2 rounded-full bg-emerald-400 shrink-0" />
-                            )}
-                          </div>
-                          {person.username && (
-                            <p className="text-xs text-neutral-400 truncate">
-                              @{person.username}
-                            </p>
-                          )}
+                return (
+                  <div
+                    key={person.id}
+                    className="rounded-2xl border border-neutral-800 bg-neutral-950 overflow-hidden flex flex-col justify-between"
+                  >
+                    <div>
+                      {person.avatar_url ? (
+                        <img
+                          src={person.avatar_url}
+                          alt={name}
+                          className="h-44 w-full object-cover border-b border-neutral-900"
+                        />
+                      ) : (
+                        <div className="h-44 w-full bg-neutral-900 border-b border-neutral-800 flex items-center justify-center text-3xl font-black text-neutral-500">
+                          {initial}
                         </div>
-                      </Link>
+                      )}
 
+                      <div className="p-5 space-y-1.5">
+                        <h3 className="text-base font-bold text-white truncate">{name}</h3>
+                        <p className="text-xs font-medium text-neutral-300 capitalize">
+                          {person.category || 'Creator'}
+                        </p>
+                        <p className="text-xs text-neutral-400 truncate">
+                          {person.city || 'Atlanta'}
+                        </p>
+                        <p className="pt-2 text-sm font-extrabold text-white">
+                          ${person.hourly_rate ?? 0}
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="px-5 pb-5">
                       <Link
-                        href={buildPullUpHref(person)}
-                        className="shrink-0 rounded-lg bg-white px-3.5 py-2 text-[11px] font-bold tracking-wider uppercase text-black hover:bg-neutral-200 transition"
+                        href={profileHref}
+                        className="block w-full rounded-xl border border-neutral-700 bg-black py-2.5 text-center text-xs font-bold uppercase tracking-wider text-white hover:bg-white hover:text-black transition"
                       >
-                        PULL UP
+                        View Profile
                       </Link>
                     </div>
-                  )
-                })}
-              </div>
-            </section>
-          </>
-        )}
+                  </div>
+                )
+              })}
+            </div>
+          )}
+        </section>
+
+        {/* Make Yourself Available CTA */}
+        <section className="max-w-4xl mx-auto px-6 py-16 text-center space-y-4">
+          <h2 className="text-2xl sm:text-3xl font-black uppercase tracking-tight">
+            Make Yourself Available
+          </h2>
+          <p className="text-sm text-neutral-300 max-w-md mx-auto leading-relaxed">
+            Got a skill, talent, or time to offer?
+            <br />
+            Create a profile. Set your price. Get booked.
+          </p>
+          <div className="pt-2">
+            <Link
+              href="/profile"
+              className="inline-block rounded-xl bg-white px-8 py-4 text-xs font-extrabold uppercase tracking-wider text-black hover:bg-neutral-200 transition"
+            >
+              JOIN PULL UP
+            </Link>
+          </div>
+        </section>
       </main>
     </div>
   )

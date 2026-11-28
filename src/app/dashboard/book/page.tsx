@@ -1,19 +1,24 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { Suspense, useEffect, useState } from 'react'
+import { useSearchParams } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
 import { Shield, MapPin, DollarSign, Calendar, Loader2 } from 'lucide-react'
 
-interface CreatorOption {
+interface TalentOption {
   id: string
   full_name?: string
   username?: string
+  hourly_rate?: number | null
 }
 
-export default function CreateBookingPage() {
+function CreateBookingForm() {
   const supabase = createClient()
-  const [creators, setCreators] = useState<CreatorOption[]>([])
-  const [creatorId, setCreatorId] = useState('')
+  const searchParams = useSearchParams()
+  const preselectedCreatorId = searchParams.get('creatorId') || ''
+
+  const [creators, setCreators] = useState<TalentOption[]>([])
+  const [creatorId, setCreatorId] = useState(preselectedCreatorId)
   const [venueName, setVenueName] = useState('')
   const [eventAddress, setEventAddress] = useState('')
   const [venueLat, setVenueLat] = useState('')
@@ -24,19 +29,35 @@ export default function CreateBookingPage() {
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
-    async function loadCreators() {
-      const { data } = await supabase
+    async function loadTalent() {
+      const {
+        data: { user },
+      } = await supabase.auth.getUser()
+
+      let query = supabase
         .from('profiles')
-        .select('id, full_name, username')
+        .select('id, full_name, username, hourly_rate')
+        .gt('hourly_rate', 0)
         .limit(50)
 
-      if (data) {
+      if (user?.id) {
+        query = query.neq('id', user.id)
+      }
+
+      const { data } = await query
+
+      if (data && data.length > 0) {
         setCreators(data)
-        if (data.length > 0) setCreatorId(data[0].id)
+        const matched = data.find((c) => c.id === preselectedCreatorId)
+        const activeCreator = matched || data[0]
+        setCreatorId(activeCreator.id)
+        if (activeCreator.hourly_rate) {
+          setCreatorPayout(String(activeCreator.hourly_rate))
+        }
       }
     }
-    loadCreators()
-  }, [supabase])
+    loadTalent()
+  }, [supabase, preselectedCreatorId])
 
   const payoutNum = Number(creatorPayout || 0)
   const platformFee = Math.round(payoutNum * 0.15 * 100) / 100
@@ -48,8 +69,13 @@ export default function CreateBookingPage() {
     setError(null)
 
     try {
-      // Grab active session token to prevent Unauthorized errors
-      const { data: { session } } = await supabase.auth.getSession()
+      const {
+        data: { session },
+      } = await supabase.auth.getSession()
+
+      const [scheduledDate, scheduledTime] = scheduledAt
+        ? scheduledAt.split('T')
+        : [null, null]
 
       const res = await fetch('/api/bookings/checkout', {
         method: 'POST',
@@ -59,21 +85,25 @@ export default function CreateBookingPage() {
         },
         body: JSON.stringify({
           creatorId,
-          venueName,
-          eventAddress,
-          venueLat: venueLat ? Number(venueLat) : null,
-          venueLng: venueLng ? Number(venueLng) : null,
-          scheduledAt: scheduledAt ? new Date(scheduledAt).toISOString() : new Date().toISOString(),
-          creatorPayout: payoutNum,
+          mode: scheduledAt ? 'schedule' : 'now',
+          scheduledDate,
+          scheduledTime,
+          hours: 1,
+          location: `${venueName} — ${eventAddress}`,
+          notes: venueLat && venueLng ? `Geofence: ${venueLat}, ${venueLng}` : null,
         }),
       })
 
       const data = await res.json()
-      if (!res.ok || !data.url) {
+      if (!res.ok) {
         throw new Error(data.error || 'Failed to initiate escrow checkout.')
       }
 
-      window.location.href = data.url
+      if (data.checkoutUrl) {
+        window.location.href = data.checkoutUrl
+      } else {
+        window.location.href = '/dashboard'
+      }
     } catch (err: any) {
       setError(err.message)
       setLoading(false)
@@ -87,7 +117,7 @@ export default function CreateBookingPage() {
           <span className="text-xs font-semibold uppercase tracking-widest text-emerald-400">
             Escrow-Protected Booking
           </span>
-          <h1 className="mt-1 text-3xl font-black tracking-tight">Book a Creator Appearance</h1>
+          <h1 className="mt-1 text-3xl font-black tracking-tight">Book a PULL UP</h1>
           <p className="mt-1 text-xs text-neutral-400">
             Funds are held securely in escrow until GPS telemetry or your 4-digit PIN verifies arrival.
           </p>
@@ -100,7 +130,14 @@ export default function CreateBookingPage() {
             </label>
             <select
               value={creatorId}
-              onChange={(e) => setCreatorId(e.target.value)}
+              onChange={(e) => {
+                const nextId = e.target.value
+                setCreatorId(nextId)
+                const selected = creators.find((c) => c.id === nextId)
+                if (selected?.hourly_rate) {
+                  setCreatorPayout(String(selected.hourly_rate))
+                }
+              }}
               required
               className="mt-2 w-full rounded-xl border border-neutral-800 bg-black px-3.5 py-2.5 text-sm text-white focus:border-emerald-500 focus:outline-none"
             >
@@ -189,7 +226,7 @@ export default function CreateBookingPage() {
 
             <div>
               <label className="block text-xs font-semibold uppercase tracking-wider text-neutral-400">
-                Creator Offer (USD)
+                Rate (USD)
               </label>
               <div className="relative mt-2">
                 <DollarSign className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-neutral-500" />
@@ -206,10 +243,9 @@ export default function CreateBookingPage() {
             </div>
           </div>
 
-          {/* Escrow Fee Summary */}
           <div className="space-y-2 rounded-2xl border border-neutral-800 bg-black p-4 text-xs">
             <div className="flex justify-between text-neutral-400">
-              <span>Creator Escrow Payout</span>
+              <span>Talent Escrow Payout</span>
               <span className="font-mono text-white">${payoutNum.toFixed(2)}</span>
             </div>
             <div className="flex justify-between text-neutral-400">
@@ -248,5 +284,19 @@ export default function CreateBookingPage() {
         </form>
       </div>
     </main>
+  )
+}
+
+export default function CreateBookingPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="min-h-screen bg-black text-white flex items-center justify-center text-xs uppercase tracking-widest text-neutral-500">
+          Loading Booking Form...
+        </div>
+      }
+    >
+      <CreateBookingForm />
+    </Suspense>
   )
 }

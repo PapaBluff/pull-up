@@ -1,29 +1,20 @@
 import { NextResponse } from 'next/server'
-import { createClient } from '@/lib/supabase/server'
-import { createClient as createAdminClient } from '@supabase/supabase-js'
 import Stripe from 'stripe'
+import { createClient } from '@/lib/supabase/server'
+
+const stripeSecretKey = process.env.STRIPE_SECRET_KEY
+const stripe = stripeSecretKey
+  ? new Stripe(stripeSecretKey, { apiVersion: '2025-02-24.acacia' })
+  : null
 
 export async function POST(request: Request) {
   try {
-    if (
-      !process.env.STRIPE_SECRET_KEY ||
-      !process.env.NEXT_PUBLIC_SUPABASE_URL ||
-      !process.env.SUPABASE_SERVICE_ROLE_KEY
-    ) {
+    if (!stripe) {
       return NextResponse.json(
-        { error: 'Server misconfiguration: Missing Stripe or Supabase keys.' },
+        { error: 'Stripe secret key is not configured.' },
         { status: 500 }
       )
     }
-
-    const stripe = new Stripe(process.env.STRIPE_SECRET_KEY, {
-      apiVersion: '2026-01-28' as any,
-    })
-
-    const supabaseAdmin = createAdminClient(
-      process.env.NEXT_PUBLIC_SUPABASE_URL,
-      process.env.SUPABASE_SERVICE_ROLE_KEY
-    )
 
     const supabase = await createClient()
     const {
@@ -31,28 +22,33 @@ export async function POST(request: Request) {
     } = await supabase.auth.getUser()
 
     if (!user) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+      return NextResponse.json(
+        { error: 'Please log in before connecting payouts.' },
+        { status: 401 }
+      )
     }
 
-    // Fetch creator profile to check for an existing Stripe account
-    const { data: profile, error: profileError } = await supabaseAdmin
+    const body = await request.json().catch(() => ({}))
+    const origin =
+      request.headers.get('origin') ||
+      process.env.NEXT_PUBLIC_SITE_URL ||
+      'http://localhost:3000'
+    const returnPath = typeof body.returnPath === 'string' ? body.returnPath : '/profile'
+
+    const { data: profile } = await supabase
       .from('profiles')
-      .select('stripe_account_id')
+      .select('id, stripe_account_id, full_name, username')
       .eq('id', user.id)
-      .single()
+      .maybeSingle()
 
-    if (profileError) {
-      throw profileError
-    }
+    let accountId = profile?.stripe_account_id || null
 
-    let accountId = profile?.stripe_account_id
-
-    // Create a new Express account if none exists
     if (!accountId) {
       const account = await stripe.accounts.create({
         type: 'express',
         email: user.email,
         capabilities: {
+          card_payments: { requested: true },
           transfers: { requested: true },
         },
         metadata: {
@@ -62,29 +58,22 @@ export async function POST(request: Request) {
 
       accountId = account.id
 
-      const { error: updateError } = await supabaseAdmin
+      await supabase
         .from('profiles')
         .update({ stripe_account_id: accountId })
         .eq('id', user.id)
-
-      if (updateError) {
-        throw updateError
-      }
     }
 
-    const appUrl = process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000'
-
-    // Generate the hosted Stripe onboarding URL
     const accountLink = await stripe.accountLinks.create({
       account: accountId,
-      refresh_url: `${appUrl}/dashboard/telemetry?connect=refresh`,
-      return_url: `${appUrl}/dashboard/telemetry?connect=complete`,
+      refresh_url: `${origin}${returnPath}?stripe=refresh`,
+      return_url: `${origin}${returnPath}?stripe=connected`,
       type: 'account_onboarding',
     })
 
     return NextResponse.json({ url: accountLink.url })
-  } catch (err: any) {
-    console.error('Stripe Connect onboarding error:', err)
-    return NextResponse.json({ error: err.message }, { status: 500 })
+  } catch (err) {
+    const message = err instanceof Error ? err.message : 'Stripe Connect setup failed.'
+    return NextResponse.json({ error: message }, { status: 500 })
   }
 }

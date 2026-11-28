@@ -1,78 +1,80 @@
 import { NextResponse } from 'next/server'
-import { createClient as createAdminClient } from '@supabase/supabase-js'
 import Stripe from 'stripe'
+import { createClient } from '@supabase/supabase-js'
+
+const stripeSecretKey = process.env.STRIPE_SECRET_KEY
+const webhookSecret = process.env.STRIPE_WEBHOOK_SECRET
+const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL
+const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY
+
+const stripe = stripeSecretKey
+  ? new Stripe(stripeSecretKey, { apiVersion: '2025-02-24.acacia' })
+  : null
 
 export async function POST(request: Request) {
-  try {
-    if (
-      !process.env.STRIPE_SECRET_KEY ||
-      !process.env.STRIPE_WEBHOOK_SECRET ||
-      !process.env.NEXT_PUBLIC_SUPABASE_URL ||
-      !process.env.SUPABASE_SERVICE_ROLE_KEY
-    ) {
-      return NextResponse.json(
-        { error: 'Server misconfiguration: Missing webhook or Supabase environment variables.' },
-        { status: 500 }
-      )
-    }
-
-    const stripe = new Stripe(process.env.STRIPE_SECRET_KEY, {
-      apiVersion: '2026-01-28' as any,
-    })
-
-    const supabaseAdmin = createAdminClient(
-      process.env.NEXT_PUBLIC_SUPABASE_URL,
-      process.env.SUPABASE_SERVICE_ROLE_KEY
+  if (!stripe || !webhookSecret || !supabaseUrl || !serviceRoleKey) {
+    return NextResponse.json(
+      { error: 'Stripe webhook or Supabase admin env vars are missing.' },
+      { status: 500 }
     )
+  }
 
-    const body = await request.text()
-    const signature = request.headers.get('stripe-signature')
+  const signature = request.headers.get('stripe-signature')
+  if (!signature) {
+    return NextResponse.json(
+      { error: 'Missing stripe-signature header.' },
+      { status: 400 }
+    )
+  }
 
-    if (!signature) {
-      return NextResponse.json({ error: 'Missing stripe-signature header' }, { status: 400 })
-    }
+  const rawBody = await request.text()
 
-    let event: Stripe.Event
+  let event: Stripe.Event
+  try {
+    event = stripe.webhooks.constructEvent(rawBody, signature, webhookSecret)
+  } catch (err) {
+    const message = err instanceof Error ? err.message : 'Invalid signature'
+    return NextResponse.json({ error: `Webhook Error: ${message}` }, { status: 400 })
+  }
 
-    try {
-      event = stripe.webhooks.constructEvent(body, signature, process.env.STRIPE_WEBHOOK_SECRET)
-    } catch (err: any) {
-      console.error('Stripe webhook signature verification failed:', err.message)
-      return NextResponse.json({ error: `Webhook Error: ${err.message}` }, { status: 400 })
-    }
+  const supabaseAdmin = createClient(supabaseUrl, serviceRoleKey)
 
-    if (event.type === 'checkout.session.completed') {
-      const session = event.data.object as Stripe.Checkout.Session
-      const metadata = session.metadata || {}
+  if (event.type === 'checkout.session.completed') {
+    const session = event.data.object as Stripe.Checkout.Session
+    const bookingId = session.metadata?.booking_id
+    const paymentIntentId =
+      typeof session.payment_intent === 'string'
+        ? session.payment_intent
+        : session.payment_intent?.id || null
 
-      const { error: insertError } = await supabaseAdmin.from('bookings').insert({
-        buyer_id: metadata.buyer_id,
-        creator_id: metadata.creator_id,
-        venue_name: metadata.venue_name,
-        event_address: metadata.event_address,
-        venue_lat: metadata.venue_lat ? Number(metadata.venue_lat) : null,
-        venue_lng: metadata.venue_lng ? Number(metadata.venue_lng) : null,
-        scheduled_at: metadata.scheduled_at,
-        creator_payout: Number(metadata.creator_payout || 0),
-        platform_fee: Number(metadata.platform_fee || 0),
-        total_amount: Number(metadata.total_amount || 0),
-        handshake_pin: metadata.handshake_pin,
-        stripe_checkout_session_id: session.id,
-        stripe_payment_intent_id:
-          typeof session.payment_intent === 'string' ? session.payment_intent : null,
-        status: 'confirmed',
-        payout_status: 'escrowed',
-      })
+    if (bookingId) {
+      const { error } = await supabaseAdmin
+        .from('bookings')
+        .update({
+          status: 'paid_escrow',
+          stripe_session_id: session.id,
+          stripe_payment_intent_id: paymentIntentId,
+        })
+        .eq('id', bookingId)
 
-      if (insertError) {
-        console.error('Failed to insert booking from Stripe webhook:', insertError)
-        return NextResponse.json({ error: 'Database insert failed' }, { status: 500 })
+      if (error) {
+        return NextResponse.json({ error: error.message }, { status: 500 })
       }
     }
-
-    return NextResponse.json({ received: true })
-  } catch (err: any) {
-    console.error('Stripe webhook handler error:', err)
-    return NextResponse.json({ error: err.message }, { status: 500 })
   }
+
+  if (event.type === 'checkout.session.expired') {
+    const session = event.data.object as Stripe.Checkout.Session
+    const bookingId = session.metadata?.booking_id
+
+    if (bookingId) {
+      await supabaseAdmin
+        .from('bookings')
+        .update({ status: 'cancelled' })
+        .eq('id', bookingId)
+        .eq('status', 'pending_payment')
+    }
+  }
+
+  return NextResponse.json({ received: true })
 }
