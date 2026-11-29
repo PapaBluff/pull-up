@@ -1,10 +1,6 @@
 import Link from 'next/link'
 
 const FOOTER_LINKS = [
-  { href: '/search', label: 'Explore' },
-  { href: '/dashboard/profile', label: 'Become Available' },
-  { href: '/about', label: 'About' },
-  { href: '/faq', label: 'FAQ' },
   { href: '/advertise', label: 'Advertise' },
   { href: '/press', label: 'Press' },
   { href: '/contact', label: 'Contact' },
