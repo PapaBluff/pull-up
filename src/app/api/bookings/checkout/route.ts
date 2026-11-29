@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server'
 import Stripe from 'stripe'
 import { createClient } from '@/lib/supabase/server'
-import { notifyReceiverOfDispatch } from '@/lib/notifications/dispatch'
+import { notifyReceiverOfDispatch } from '../../../../lib/notifications/dispatch'
 
 const stripeSecretKey = process.env.STRIPE_SECRET_KEY
 const stripe = stripeSecretKey
