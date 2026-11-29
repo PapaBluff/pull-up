@@ -8,7 +8,7 @@ const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL
 const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY
 
 const stripe = stripeSecretKey
-  ? new Stripe(stripeSecretKey, { apiVersion: '2025-02-24.acacia' })
+  ? new Stripe(stripeSecretKey, { apiVersion: '2026-09-30.endive' })
   : null
 
 export async function POST(request: Request) {

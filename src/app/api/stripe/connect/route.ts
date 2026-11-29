@@ -4,7 +4,7 @@ import { createClient } from '@/lib/supabase/server'
 
 const stripeSecretKey = process.env.STRIPE_SECRET_KEY
 const stripe = stripeSecretKey
-  ? new Stripe(stripeSecretKey, { apiVersion: '2025-02-24.acacia' })
+  ? new Stripe(stripeSecretKey, { apiVersion: '2026-09-30.endive' })
   : null
 
 export async function POST(request: Request) {
