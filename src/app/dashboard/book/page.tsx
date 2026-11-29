@@ -1,6 +1,6 @@
 'use client'
 
-import { Suspense, useEffect, useState } from 'react'
+import { Suspense, useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
 import { Shield, MapPin, DollarSign, Calendar, Loader2 } from 'lucide-react'
@@ -13,7 +13,7 @@ interface TalentOption {
 }
 
 function CreateBookingForm() {
-  const supabase = createClient()
+  const supabase = useMemo(() => createClient(), [])
   const searchParams = useSearchParams()
   const preselectedCreatorId = searchParams.get('creatorId') || ''
 
@@ -73,10 +73,6 @@ function CreateBookingForm() {
         data: { session },
       } = await supabase.auth.getSession()
 
-      const [scheduledDate, scheduledTime] = scheduledAt
-        ? scheduledAt.split('T')
-        : [null, null]
-
       const res = await fetch('/api/bookings/checkout', {
         method: 'POST',
         headers: {
@@ -86,11 +82,13 @@ function CreateBookingForm() {
         body: JSON.stringify({
           creatorId,
           mode: scheduledAt ? 'schedule' : 'now',
-          scheduledDate,
-          scheduledTime,
+          venueName,
+          eventAddress,
+          eventLat: venueLat.trim() || null,
+          eventLng: venueLng.trim() || null,
+          scheduledAt: scheduledAt || null,
+          creatorPayout: payoutNum,
           hours: 1,
-          location: `${venueName} — ${eventAddress}`,
-          notes: venueLat && venueLng ? `Geofence: ${venueLat}, ${venueLng}` : null,
         }),
       })
 
@@ -101,11 +99,13 @@ function CreateBookingForm() {
 
       if (data.checkoutUrl) {
         window.location.href = data.checkoutUrl
+      } else if (data.bookingId) {
+        window.location.href = `/dashboard/booking/${data.bookingId}`
       } else {
         window.location.href = '/dashboard'
       }
-    } catch (err: any) {
-      setError(err.message)
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'Failed to initiate escrow checkout.')
       setLoading(false)
     }
   }

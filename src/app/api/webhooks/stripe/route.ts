@@ -51,7 +51,8 @@ export async function POST(request: Request) {
       const { error } = await supabaseAdmin
         .from('bookings')
         .update({
-          status: 'paid_escrow',
+          status: 'escrow_held',
+          payout_status: 'escrow_held',
           stripe_session_id: session.id,
           stripe_payment_intent_id: paymentIntentId,
         })

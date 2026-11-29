@@ -9,6 +9,12 @@ const stripe = stripeSecretKey
   : null
 
 const PLATFORM_FEE_PERCENT = 0.15
+const DEFAULT_ATLANTA_LAT = 33.749
+const DEFAULT_ATLANTA_LNG = -84.388
+
+function generatePinCode(): string {
+  return String(Math.floor(1000 + Math.random() * 9000))
+}
 
 export async function POST(request: Request) {
   try {
@@ -26,16 +32,27 @@ export async function POST(request: Request) {
 
     const body = await request.json()
     const creatorId = String(body.creatorId || '').trim()
-    const mode = body.mode === 'schedule' ? 'schedule' : 'now'
-    const scheduledDate = body.scheduledDate ? String(body.scheduledDate) : null
-    const scheduledTime = body.scheduledTime ? String(body.scheduledTime) : null
+    const venueName = String(body.venueName || '').trim()
+    const eventAddress = String(body.eventAddress || body.location || '').trim()
+    const mode = body.mode === 'schedule' || body.scheduledAt ? 'schedule' : 'now'
     const hours = Math.min(24, Math.max(1, Number(body.hours) || 1))
-    const location = String(body.location || '').trim()
-    const notes = body.notes ? String(body.notes).trim() : null
 
-    if (!creatorId || !location) {
+    const parsedLat = Number(body.eventLat)
+    const parsedLng = Number(body.eventLng)
+    const eventLat = Number.isFinite(parsedLat) && body.eventLat !== '' && body.eventLat !== null
+      ? parsedLat
+      : DEFAULT_ATLANTA_LAT
+    const eventLng = Number.isFinite(parsedLng) && body.eventLng !== '' && body.eventLng !== null
+      ? parsedLng
+      : DEFAULT_ATLANTA_LNG
+
+    const scheduledAt = body.scheduledAt
+      ? new Date(String(body.scheduledAt)).toISOString()
+      : new Date().toISOString()
+
+    if (!creatorId || !eventAddress) {
       return NextResponse.json(
-        { error: 'Creator and location are required.' },
+        { error: 'Creator and street address are required.' },
         { status: 400 }
       )
     }
@@ -60,24 +77,37 @@ export async function POST(request: Request) {
       )
     }
 
-    const hourlyRateDollars = Number(creator.hourly_rate) || 0
-    const hourlyRateCents = Math.round(hourlyRateDollars * 100)
-    const totalAmountCents = hourlyRateCents * hours
+    const requestedPayout = Number(body.creatorPayout)
+    const baseAmount =
+      Number.isFinite(requestedPayout) && requestedPayout > 0
+        ? Math.round(requestedPayout * 100) / 100
+        : Math.round((Number(creator.hourly_rate) || 0) * hours * 100) / 100
+
+    const platformFee = Math.round(baseAmount * PLATFORM_FEE_PERCENT * 100) / 100
+    const totalAmount = Math.round((baseAmount + platformFee) * 100) / 100
+    const totalAmountCents = Math.round(totalAmount * 100)
+    const pinCode = generatePinCode()
+
+    const requiresStripeRedirect = Boolean(stripe && totalAmountCents > 0)
 
     const { data: booking, error: insertError } = await supabase
       .from('bookings')
       .insert({
         buyer_id: user.id,
         creator_id: creator.id,
-        mode,
-        scheduled_date: mode === 'schedule' ? scheduledDate : null,
-        scheduled_time: mode === 'schedule' ? scheduledTime : null,
-        hours,
-        location,
-        notes,
-        hourly_rate_cents: hourlyRateCents,
-        total_amount_cents: totalAmountCents,
-        status: totalAmountCents > 0 ? 'pending_payment' : 'requested',
+        status: requiresStripeRedirect ? 'pending_payment' : 'escrow_held',
+        amount: baseAmount,
+        platform_fee: platformFee,
+        creator_payout: baseAmount,
+        total_amount: totalAmount,
+        event_lat: eventLat,
+        event_lng: eventLng,
+        event_address: eventAddress,
+        venue_name: venueName || 'Private Venue',
+        scheduled_at: scheduledAt,
+        pin_code: pinCode,
+        arrival_status: 'pending',
+        payout_status: requiresStripeRedirect ? 'pending' : 'escrow_held',
       })
       .select('id')
       .single()
@@ -95,9 +125,11 @@ export async function POST(request: Request) {
       'http://localhost:3000'
 
     const creatorName = creator.full_name || creator.username || 'PULL UP Talent'
+    const displayLocation = venueName ? `${venueName} — ${eventAddress}` : eventAddress
+    const scheduledDate = scheduledAt.slice(0, 10)
+    const scheduledTime = scheduledAt.slice(11, 16)
 
-    // Notify receiver immediately when no Stripe checkout redirect is required
-    if (!stripe || totalAmountCents <= 0) {
+    if (!requiresStripeRedirect || !stripe) {
       await notifyReceiverOfDispatch({
         bookingId: booking.id,
         creatorId: creator.id,
@@ -105,7 +137,7 @@ export async function POST(request: Request) {
         creatorPhone: creator.phone_number,
         buyerEmail: user.email,
         mode,
-        location,
+        location: displayLocation,
         hours,
         totalAmountCents,
         scheduledDate,
@@ -119,12 +151,12 @@ export async function POST(request: Request) {
       })
     }
 
-    const applicationFeeAmount = Math.round(totalAmountCents * PLATFORM_FEE_PERCENT)
+    const applicationFeeAmount = Math.round(platformFee * 100)
 
     const sessionParams: Stripe.Checkout.SessionCreateParams = {
       mode: 'payment',
-      success_url: `${origin}/u/${creator.username || creator.id}?booked=${booking.id}&session_id={CHECKOUT_SESSION_ID}`,
-      cancel_url: `${origin}/u/${creator.username || creator.id}?canceled=${booking.id}`,
+      success_url: `${origin}/dashboard/booking/${booking.id}?session_id={CHECKOUT_SESSION_ID}`,
+      cancel_url: `${origin}/dashboard/book?canceled=${booking.id}`,
       customer_email: user.email,
       metadata: {
         booking_id: booking.id,
@@ -136,8 +168,8 @@ export async function POST(request: Request) {
           price_data: {
             currency: 'usd',
             product_data: {
-              name: `PULL UP with ${creatorName} (${hours} hr${hours > 1 ? 's' : ''})`,
-              description: `${mode === 'now' ? 'Immediate dispatch' : `Scheduled ${scheduledDate || ''} ${scheduledTime || ''}`} · ${location}`,
+              name: `PULL UP with ${creatorName}`,
+              description: `${venueName || 'Event'} · ${eventAddress}`,
             },
             unit_amount: totalAmountCents,
           },
@@ -162,7 +194,6 @@ export async function POST(request: Request) {
       .update({ stripe_session_id: session.id })
       .eq('id', booking.id)
 
-    // Also notify receiver of incoming request
     await notifyReceiverOfDispatch({
       bookingId: booking.id,
       creatorId: creator.id,
@@ -170,7 +201,7 @@ export async function POST(request: Request) {
       creatorPhone: creator.phone_number,
       buyerEmail: user.email,
       mode,
-      location,
+      location: displayLocation,
       hours,
       totalAmountCents,
       scheduledDate,
