@@ -70,7 +70,7 @@ export default function Navbar() {
     setUser(null)
     setUsername(null)
     setSigningOut(false)
-    router.push('/search')
+    router.push('/')
     router.refresh()
   }
 
@@ -79,7 +79,7 @@ export default function Navbar() {
       <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-4 px-6">
         <div className="flex items-center gap-7">
           <Link
-            href="/search"
+            href="/"
             className="text-lg font-black tracking-tight text-white shrink-0"
           >
             PULL UP

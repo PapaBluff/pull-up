@@ -6,9 +6,9 @@ import Link from 'next/link'
 import { createClient } from '@/lib/supabase/client'
 
 function getSafeNextPath(rawNext: string | null): string {
-  if (!rawNext) return '/search'
+  if (!rawNext) return '/'
   if (!rawNext.startsWith('/') || rawNext.startsWith('//')) {
-    return '/search'
+    return '/'
   }
   return rawNext
 }
@@ -60,7 +60,7 @@ function LoginForm() {
   }
 
   const signupHref =
-    nextPath !== '/search'
+    nextPath !== '/'
       ? `/signup?next=${encodeURIComponent(nextPath)}`
       : '/signup'
 
