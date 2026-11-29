@@ -95,7 +95,7 @@ export async function POST(request: Request) {
       .insert({
         buyer_id: user.id,
         creator_id: creator.id,
-        status: requiresStripeRedirect ? 'pending_payment' : 'escrow_held',
+        status: requiresStripeRedirect ? 'requested' : 'escrow_held',
         amount: baseAmount,
         platform_fee: platformFee,
         creator_payout: baseAmount,

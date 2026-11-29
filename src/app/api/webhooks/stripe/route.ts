@@ -73,7 +73,7 @@ export async function POST(request: Request) {
         .from('bookings')
         .update({ status: 'cancelled' })
         .eq('id', bookingId)
-        .eq('status', 'pending_payment')
+        .eq('status', 'requested')
     }
   }
 
