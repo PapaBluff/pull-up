@@ -1,35 +1,41 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { createClient } from '@/lib/supabase/client'
-import { MapPin, ShieldCheck, Clock, AlertCircle, Radio, UserCheck } from 'lucide-react'
+import { MapPin, ShieldCheck, Clock, Radio } from 'lucide-react'
 
 interface BookingTelemetry {
   id: string
-  venue_name: string
-  event_address: string
-  arrival_status: string
-  payout_status: string
-  creator_payout: number
-  scheduled_at: string
-  creator_id: string
-  buyer_id: string
+  venue_name: string | null
+  event_address: string | null
+  arrival_status: string | null
+  payout_status: string | null
+  creator_payout: number | string | null
+  scheduled_at: string | null
+  creator_id: string | null
+  buyer_id: string | null
 }
 
 export default function LiveTelemetryBoard() {
+  const supabase = useMemo(() => createClient(), [])
   const [bookings, setBookings] = useState<BookingTelemetry[]>([])
   const [loading, setLoading] = useState(true)
-  const supabase = createClient()
+  const [errorMsg, setErrorMsg] = useState<string | null>(null)
 
   useEffect(() => {
-    // 1. Fetch initial active bookings
+    let active = true
+
     async function fetchBookings() {
       const { data, error } = await supabase
         .from('bookings')
         .select('*')
         .order('scheduled_at', { ascending: true })
 
-      if (!error && data) {
+      if (!active) return
+
+      if (error) {
+        setErrorMsg(error.message)
+      } else if (data) {
         setBookings(data)
       }
       setLoading(false)
@@ -37,7 +43,6 @@ export default function LiveTelemetryBoard() {
 
     fetchBookings()
 
-    // 2. Subscribe to live changes across all bookings
     const channel = supabase
       .channel('live-telemetry-board')
       .on(
@@ -52,7 +57,9 @@ export default function LiveTelemetryBoard() {
             setBookings((prev) => [payload.new as BookingTelemetry, ...prev])
           } else if (payload.eventType === 'UPDATE') {
             setBookings((prev) =>
-              prev.map((b) => (b.id === payload.new.id ? (payload.new as BookingTelemetry) : b))
+              prev.map((b) =>
+                b.id === payload.new.id ? (payload.new as BookingTelemetry) : b
+              )
             )
           } else if (payload.eventType === 'DELETE') {
             setBookings((prev) => prev.filter((b) => b.id !== payload.old.id))
@@ -62,6 +69,7 @@ export default function LiveTelemetryBoard() {
       .subscribe()
 
     return () => {
+      active = false
       supabase.removeChannel(channel)
     }
   }, [supabase])
@@ -72,32 +80,47 @@ export default function LiveTelemetryBoard() {
   return (
     <main className="min-h-screen bg-black px-6 py-10 text-white">
       <div className="mx-auto max-w-7xl space-y-8">
-        
-        {/* Header & Metrics */}
         <div className="flex flex-col gap-4 border-b border-neutral-800 pb-6 md:flex-row md:items-center md:justify-between">
           <div>
             <div className="flex items-center gap-2 text-emerald-400">
               <Radio className="h-5 w-5 animate-pulse" />
-              <span className="text-xs font-semibold uppercase tracking-widest">Live Telemetry Feed</span>
+              <span className="text-xs font-semibold uppercase tracking-widest">
+                Live Telemetry Feed
+              </span>
             </div>
-            <h1 className="mt-1 text-3xl font-black tracking-tight">PULL UP Operations Board</h1>
+            <h1 className="mt-1 text-3xl font-black tracking-tight">
+              PULL UP Operations Board
+            </h1>
           </div>
 
           <div className="flex items-center gap-3">
             <div className="rounded-2xl border border-neutral-800 bg-neutral-950 px-4 py-2.5">
-              <div className="text-[10px] font-semibold uppercase text-neutral-500">Verified On-Site</div>
-              <div className="text-lg font-bold text-emerald-400">{verifiedCount} Bookings</div>
+              <div className="text-[10px] font-semibold uppercase text-neutral-500">
+                Verified On-Site
+              </div>
+              <div className="text-lg font-bold text-emerald-400">
+                {verifiedCount} Bookings
+              </div>
             </div>
             <div className="rounded-2xl border border-neutral-800 bg-neutral-950 px-4 py-2.5">
-              <div className="text-[10px] font-semibold uppercase text-neutral-500">En Route / Pending</div>
-              <div className="text-lg font-bold text-amber-400">{pendingCount} Bookings</div>
+              <div className="text-[10px] font-semibold uppercase text-neutral-500">
+                En Route / Pending
+              </div>
+              <div className="text-lg font-bold text-amber-400">
+                {pendingCount} Bookings
+              </div>
             </div>
           </div>
         </div>
 
-        {/* Telemetry Grid */}
         {loading ? (
-          <div className="py-20 text-center text-sm text-neutral-500">Loading live telemetry streams...</div>
+          <div className="py-20 text-center text-sm text-neutral-500">
+            Loading live telemetry streams...
+          </div>
+        ) : errorMsg ? (
+          <div className="rounded-3xl border border-red-900/50 bg-neutral-950 p-12 text-center text-sm text-red-400">
+            Failed to load telemetry: {errorMsg}
+          </div>
         ) : bookings.length === 0 ? (
           <div className="rounded-3xl border border-neutral-800 bg-neutral-950 p-12 text-center text-neutral-400">
             No active bookings found in the telemetry database.
@@ -111,15 +134,13 @@ export default function LiveTelemetryBoard() {
               return (
                 <div
                   key={booking.id}
-                  className={`flex flex-col justify-between rounded-3xl border p-6 transition-all ${
-                    isVerified
-                      ? 'border-emerald-900/40 bg-neutral-950'
-                      : 'border-neutral-800 bg-neutral-950'
-                  }`}
+                  className="flex flex-col justify-between rounded-3xl border border-neutral-800 bg-neutral-950 p-6 transition-all"
                 >
                   <div>
                     <div className="flex items-center justify-between gap-2">
-                      <span className="font-mono text-xs text-neutral-500">#{booking.id.slice(0, 8)}</span>
+                      <span className="font-mono text-xs text-neutral-500">
+                        #{booking.id.slice(0, 8)}
+                      </span>
                       <span
                         className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-semibold uppercase ${
                           isVerified
@@ -139,7 +160,9 @@ export default function LiveTelemetryBoard() {
                       </span>
                     </div>
 
-                    <h3 className="mt-3 text-lg font-bold text-white">{booking.venue_name || 'Private Venue'}</h3>
+                    <h3 className="mt-3 text-lg font-bold text-white">
+                      {booking.venue_name || 'Private Venue'}
+                    </h3>
                     <p className="mt-1 flex items-start gap-1.5 text-xs text-neutral-400">
                       <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0 text-neutral-500" />
                       {booking.event_address || 'Geofenced Location'}
@@ -161,7 +184,7 @@ export default function LiveTelemetryBoard() {
                           isPaid ? 'text-emerald-400' : 'text-neutral-400'
                         }`}
                       >
-                        {booking.payout_status}
+                        {booking.payout_status || 'pending'}
                       </span>
                     </div>
 
@@ -177,7 +200,6 @@ export default function LiveTelemetryBoard() {
             })}
           </div>
         )}
-
       </div>
     </main>
   )
