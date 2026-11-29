@@ -114,7 +114,6 @@ export default function DashboardPage() {
   return (
     <div className="min-h-screen bg-black text-white">
       <main className="mx-auto max-w-6xl px-6 py-10 space-y-10">
-        {/* Top Header */}
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
             <p className="text-xs font-bold uppercase tracking-widest text-neutral-400">
@@ -166,7 +165,6 @@ export default function DashboardPage() {
           </div>
         ) : (
           <div className="grid grid-cols-1 gap-8 lg:grid-cols-12">
-            {/* Left Column: Comprehensive Profile Overview */}
             <aside className="lg:col-span-4 space-y-6">
               <section className="rounded-2xl border border-neutral-800 bg-neutral-950 p-6 space-y-5">
                 <div className="flex items-start justify-between gap-4">
@@ -284,7 +282,6 @@ export default function DashboardPage() {
               </section>
             </aside>
 
-            {/* Right Column: Bookings & Dispatch Alerts */}
             <div className="lg:col-span-8 space-y-8">
               <section className="space-y-4">
                 <div className="flex items-center justify-between">
