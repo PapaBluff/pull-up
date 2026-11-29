@@ -1,13 +1,29 @@
 'use client'
 
-import { useState } from 'react'
-import { useRouter } from 'next/navigation'
+import { Suspense, useState } from 'react'
+import { useRouter, useSearchParams } from 'next/navigation'
 import Link from 'next/link'
 import { createClient } from '@/lib/supabase/client'
 
-export default function LoginPage() {
+function getSafeNextPath(rawNext: string | null, fallback = '/dashboard'): string {
+  if (!rawNext) return fallback
+  const trimmed = rawNext.trim()
+  if (!trimmed.startsWith('/') || trimmed.startsWith('//')) {
+    return fallback
+  }
+  return trimmed
+}
+
+function LoginForm() {
   const router = useRouter()
+  const searchParams = useSearchParams()
   const supabase = createClient()
+
+  const nextPath = getSafeNextPath(searchParams.get('next'), '/dashboard')
+  const signupHref =
+    nextPath !== '/dashboard'
+      ? `/signup?next=${encodeURIComponent(nextPath)}`
+      : '/signup'
 
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -30,26 +46,24 @@ export default function LoginPage() {
       return
     }
 
+    router.push(nextPath)
     router.refresh()
-    router.push('/dashboard/telemetry')
   }
 
   return (
     <div className="min-h-screen bg-black text-white flex flex-col items-center">
-      {/* Top Bar */}
       <header className="w-full max-w-2xl px-6 py-6 flex items-center justify-between">
         <Link href="/" className="text-lg font-extrabold tracking-tight">
           PULL UP
         </Link>
         <Link
-          href="/signup"
+          href={signupHref}
           className="text-xs font-semibold tracking-wider uppercase text-neutral-300 hover:text-white transition"
         >
           JOIN
         </Link>
       </header>
 
-      {/* Main Form Container */}
       <main className="w-full max-w-md px-6 pt-12 pb-20 flex flex-col">
         <div className="text-center mb-8">
           <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight uppercase mb-2">
@@ -109,7 +123,7 @@ export default function LoginPage() {
         <div className="text-center">
           <p className="text-xs text-neutral-400 mb-3">NEW TO PULL UP?</p>
           <Link
-            href="/signup"
+            href={signupHref}
             className="block w-full rounded-xl border border-neutral-800 bg-neutral-950 px-6 py-3.5 text-xs font-bold tracking-wider uppercase text-white hover:border-neutral-600 transition"
           >
             CREATE AN ACCOUNT
@@ -117,5 +131,19 @@ export default function LoginPage() {
         </div>
       </main>
     </div>
+  )
+}
+
+export default function LoginPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="min-h-screen bg-black text-white flex items-center justify-center text-xs uppercase tracking-widest text-neutral-500">
+          Loading...
+        </div>
+      }
+    >
+      <LoginForm />
+    </Suspense>
   )
 }

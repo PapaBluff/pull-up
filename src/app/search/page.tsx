@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useEffect, Suspense } from 'react'
+import { useState, useEffect, useMemo, Suspense } from 'react'
 import { useSearchParams, useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { createClient } from '@/lib/supabase/client'
@@ -28,7 +28,7 @@ type TalentProfile = {
 function SearchResultsContent() {
   const searchParams = useSearchParams()
   const router = useRouter()
-  const supabase = createClient()
+  const supabase = useMemo(() => createClient(), [])
 
   const initialQuery = searchParams.get('q') || ''
   const initialWhen = (searchParams.get('when')?.toUpperCase() === 'SCHEDULE'
@@ -41,7 +41,31 @@ function SearchResultsContent() {
   const [urgency, setUrgency] = useState<'NOW' | 'SCHEDULE'>(initialWhen)
   const [category, setCategory] = useState(initialCategory)
   const [results, setResults] = useState<TalentProfile[]>([])
+  const [isAuthenticated, setIsAuthenticated] = useState(false)
   const [loading, setLoading] = useState(true)
+
+  useEffect(() => {
+    let active = true
+
+    supabase.auth.getUser().then(({ data }) => {
+      if (active) {
+        setIsAuthenticated(Boolean(data.user))
+      }
+    })
+
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange((_event, session) => {
+      if (active) {
+        setIsAuthenticated(Boolean(session?.user))
+      }
+    })
+
+    return () => {
+      active = false
+      subscription.unsubscribe()
+    }
+  }, [supabase])
 
   useEffect(() => {
     async function fetchTalent() {
@@ -214,9 +238,13 @@ function SearchResultsContent() {
             results.map((person) => {
               const displayName = person.full_name || person.username || 'PULL UP Talent'
               const initial = displayName.charAt(0).toUpperCase()
+              const targetBookingUrl = `/dashboard/book?creatorId=${person.id}&when=${urgency.toLowerCase()}`
+              const bookHref = isAuthenticated
+                ? targetBookingUrl
+                : `/login?next=${encodeURIComponent(targetBookingUrl)}`
               const storefrontHref = person.username
                 ? `/u/${person.username}`
-                : `/dashboard/book?creatorId=${person.id}`
+                : bookHref
 
               return (
                 <div
@@ -267,7 +295,7 @@ function SearchResultsContent() {
                   </div>
 
                   <Link
-                    href={`/dashboard/book?creatorId=${person.id}&when=${urgency.toLowerCase()}`}
+                    href={bookHref}
                     className="relative z-10 shrink-0 rounded-xl bg-white px-4 py-3 text-xs font-bold tracking-wider uppercase text-black hover:bg-neutral-200 transition"
                   >
                     PULL UP

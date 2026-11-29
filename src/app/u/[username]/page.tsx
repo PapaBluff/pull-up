@@ -31,7 +31,32 @@ export default function CreatorStorefrontPage() {
 
   const [creator, setCreator] = useState<CreatorProfile | null>(null)
   const [activeTab, setActiveTab] = useState<ProfileTab>('about')
+  const [isAuthenticated, setIsAuthenticated] = useState(false)
   const [loading, setLoading] = useState(true)
+
+  useEffect(() => {
+    const supabase = createClient()
+    let active = true
+
+    supabase.auth.getUser().then(({ data }) => {
+      if (active) {
+        setIsAuthenticated(Boolean(data.user))
+      }
+    })
+
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange((_event, session) => {
+      if (active) {
+        setIsAuthenticated(Boolean(session?.user))
+      }
+    })
+
+    return () => {
+      active = false
+      subscription.unsubscribe()
+    }
+  }, [])
 
   useEffect(() => {
     if (!cleanUsername) return
@@ -86,6 +111,10 @@ export default function CreatorStorefrontPage() {
     creator.bio ||
     'Available for in-person appearances, sessions, and custom bookings.'
   const completedCount = creator.completed_count ?? 34
+  const targetBookingUrl = `/dashboard/book?creatorId=${creator.id}`
+  const requestToBookHref = isAuthenticated
+    ? targetBookingUrl
+    : `/login?next=${encodeURIComponent(targetBookingUrl)}`
 
   const services =
     Array.isArray(creator.services) && creator.services.length > 0
@@ -164,7 +193,7 @@ export default function CreatorStorefrontPage() {
 
             <div className="pt-2">
               <Link
-                href={`/dashboard/book?creatorId=${creator.id}`}
+                href={requestToBookHref}
                 className="inline-block rounded-xl bg-white px-7 py-3.5 text-xs font-extrabold uppercase tracking-wider text-black hover:bg-neutral-200 transition"
               >
                 REQUEST TO BOOK
