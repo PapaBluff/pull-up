@@ -9,9 +9,9 @@ interface CreatorProfile {
   id: string
   username: string | null
   full_name: string | null
-  category: string | null
-  hourly_rate: number | null
-  city: string | null
+  avatar_url: string | null
+  role: string | null
+  hourly_rate: number | string | null
   bio: string | null
 }
 
@@ -36,8 +36,8 @@ export default function HomePage() {
     const supabase = createClient()
     supabase
       .from('profiles')
-      .select('id, username, full_name, category, hourly_rate, city, bio')
-      .not('hourly_rate', 'is', null)
+      .select('id, username, full_name, avatar_url, role, hourly_rate, bio')
+      .order('created_at', { ascending: false })
       .limit(4)
       .then(({ data }) => {
         if (data) setCreators(data)
@@ -103,7 +103,6 @@ export default function HomePage() {
                 </div>
               </div>
 
-              {/* Action button first, with "Who or what are you looking for?" revealed right behind it */}
               <div className="flex flex-col gap-3">
                 <button
                   type="button"
@@ -233,27 +232,39 @@ export default function HomePage() {
                 </div>
               ) : (
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  {creators.map((person) => (
-                    <Link
-                      key={person.id}
-                      href={person.username ? `/u/${person.username}` : '/search'}
-                      className="rounded-2xl border border-neutral-800 bg-neutral-950 p-5 hover:border-neutral-600 transition"
-                    >
-                      <div className="flex items-baseline justify-between gap-2">
-                        <p className="text-base font-bold text-white">
-                          {person.full_name || person.username || 'Member'}
-                        </p>
-                        {person.hourly_rate != null && (
-                          <span className="text-sm font-extrabold text-white">
-                            ${person.hourly_rate}/hr
-                          </span>
-                        )}
-                      </div>
-                      <p className="mt-1 text-xs text-neutral-400">
-                        {[person.category, person.city].filter(Boolean).join(' · ') || 'Creator'}
-                      </p>
-                    </Link>
-                  ))}
+                  {creators.map((person) => {
+                    const rate = Number(person.hourly_rate ?? 0)
+                    return (
+                      <Link
+                        key={person.id}
+                        href={person.username ? `/u/${person.username}` : '/search'}
+                        className="rounded-2xl border border-neutral-800 bg-neutral-950 p-5 hover:border-neutral-600 transition"
+                      >
+                        <div className="flex items-center gap-3">
+                          {person.avatar_url && (
+                            <img
+                              src={person.avatar_url}
+                              alt={person.full_name || person.username || 'Member'}
+                              className="h-11 w-11 rounded-full object-cover border border-neutral-700 shrink-0"
+                            />
+                          )}
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-baseline justify-between gap-2">
+                              <p className="truncate text-base font-bold text-white">
+                                {person.full_name || person.username || 'Member'}
+                              </p>
+                              <span className="shrink-0 text-sm font-extrabold text-white">
+                                {rate > 0 ? `$${rate}/hr` : 'Open Rate'}
+                              </span>
+                            </div>
+                            <p className="mt-0.5 truncate text-xs text-neutral-400">
+                              {person.bio || person.role || 'Member'}
+                            </p>
+                          </div>
+                        </div>
+                      </Link>
+                    )
+                  })}
                 </div>
               )}
             </div>
