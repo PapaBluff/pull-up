@@ -5,18 +5,10 @@ import { useParams } from 'next/navigation'
 import Link from 'next/link'
 import { createClient } from '@/lib/supabase/client'
 import CreatorReviewsSection from '@/components/CreatorReviewsSection'
+import ProfileCard, { SharedProfileData } from '@/components/ProfileCard'
 
-interface CreatorProfile {
-  id: string
-  username: string | null
-  full_name: string | null
-  bio: string | null
+interface CreatorProfile extends SharedProfileData {
   tagline?: string | null
-  city: string | null
-  category: string | null
-  hourly_rate: number | null
-  avatar_url: string | null
-  stripe_account_id?: string | null
   completed_count?: number | null
   services?: Array<{ title: string; price: number }> | null
   gallery_urls?: string[] | null
@@ -30,6 +22,7 @@ export default function CreatorStorefrontPage() {
   const cleanUsername = decodeURIComponent(rawUsername).replace(/^@/, '')
 
   const [creator, setCreator] = useState<CreatorProfile | null>(null)
+  const [currentUserId, setCurrentUserId] = useState<string | null>(null)
   const [activeTab, setActiveTab] = useState<ProfileTab>('about')
   const [isAuthenticated, setIsAuthenticated] = useState(false)
   const [loading, setLoading] = useState(true)
@@ -41,6 +34,7 @@ export default function CreatorStorefrontPage() {
     supabase.auth.getUser().then(({ data }) => {
       if (active) {
         setIsAuthenticated(Boolean(data.user))
+        setCurrentUserId(data.user?.id ?? null)
       }
     })
 
@@ -49,6 +43,7 @@ export default function CreatorStorefrontPage() {
     } = supabase.auth.onAuthStateChange((_event, session) => {
       if (active) {
         setIsAuthenticated(Boolean(session?.user))
+        setCurrentUserId(session?.user?.id ?? null)
       }
     })
 
@@ -111,6 +106,7 @@ export default function CreatorStorefrontPage() {
     creator.bio ||
     'Available for in-person appearances, sessions, and custom bookings.'
   const completedCount = creator.completed_count ?? 34
+  const isOwner = Boolean(currentUserId && currentUserId === creator.id)
   const targetBookingUrl = `/dashboard/book?creatorId=${creator.id}`
   const requestToBookHref = isAuthenticated
     ? targetBookingUrl
@@ -134,7 +130,6 @@ export default function CreatorStorefrontPage() {
 
   return (
     <div className="min-h-screen bg-black text-white flex flex-col">
-      {/* Top Bar */}
       <header className="border-b border-neutral-900">
         <div className="max-w-4xl mx-auto px-6 py-5 flex items-center justify-between">
           <Link href="/" className="text-lg font-black tracking-tight">
@@ -152,28 +147,26 @@ export default function CreatorStorefrontPage() {
       </header>
 
       <main className="w-full max-w-4xl mx-auto px-6 py-10 space-y-10">
-        {/* Profile Header Block */}
-        <section className="flex flex-col sm:flex-row items-start gap-6 pb-8 border-b border-neutral-900">
-          {creator.avatar_url ? (
-            <img
-              src={creator.avatar_url}
-              alt={displayName}
-              className="h-32 w-32 rounded-2xl object-cover border border-neutral-800 shrink-0"
+        <section className="grid grid-cols-1 md:grid-cols-12 gap-6 items-start pb-8 border-b border-neutral-900">
+          <div className="md:col-span-5">
+            <ProfileCard
+              profile={creator}
+              editable={isOwner}
+              showPrivateDetails={isOwner}
+              onProfileUpdated={(updated) =>
+                setCreator((prev) => (prev ? { ...prev, ...updated } : prev))
+              }
             />
-          ) : (
-            <div className="h-32 w-32 rounded-2xl bg-neutral-900 border border-neutral-800 flex items-center justify-center text-3xl font-black text-neutral-400 shrink-0">
-              {displayName.slice(0, 1)}
-            </div>
-          )}
+          </div>
 
-          <div className="space-y-3 flex-1">
+          <div className="md:col-span-7 rounded-2xl border border-neutral-800 bg-neutral-950 p-6 space-y-4">
             <div>
-              <h1 className="text-2xl sm:text-3xl font-black tracking-tight">
+              <p className="text-xs font-bold uppercase tracking-widest text-neutral-400">
+                Storefront & Dispatch
+              </p>
+              <h1 className="mt-1 text-2xl sm:text-3xl font-black tracking-tight">
                 {displayName}
               </h1>
-              <p className="text-sm text-neutral-300 mt-0.5">
-                {creator.city || 'Atlanta, Georgia'}
-              </p>
               {creator.stripe_account_id && (
                 <p className="text-xs font-bold uppercase tracking-wider text-emerald-400 mt-1">
                   Identity Verified
@@ -191,18 +184,25 @@ export default function CreatorStorefrontPage() {
               “{quoteText}”
             </blockquote>
 
-            <div className="pt-2">
+            <div className="pt-2 flex flex-wrap items-center gap-3">
               <Link
                 href={requestToBookHref}
                 className="inline-block rounded-xl bg-white px-7 py-3.5 text-xs font-extrabold uppercase tracking-wider text-black hover:bg-neutral-200 transition"
               >
                 REQUEST TO BOOK
               </Link>
+              {isOwner && (
+                <Link
+                  href="/dashboard"
+                  className="inline-block rounded-xl border border-neutral-700 px-5 py-3.5 text-xs font-bold uppercase tracking-wider text-white hover:border-white transition"
+                >
+                  Open Hub & Bookings
+                </Link>
+              )}
             </div>
           </div>
         </section>
 
-        {/* Section Tabs */}
         <div className="flex items-center gap-6 border-b border-neutral-900 text-xs font-extrabold uppercase tracking-wider">
           {(
             [
@@ -230,7 +230,6 @@ export default function CreatorStorefrontPage() {
           })}
         </div>
 
-        {/* About Section */}
         {(activeTab === 'about' || activeTab === 'services' || activeTab === 'reviews') && (
           <section className="space-y-2 pb-8 border-b border-neutral-900">
             <h2 className="text-xs font-extrabold uppercase tracking-[0.2em] text-neutral-400">
@@ -243,7 +242,6 @@ export default function CreatorStorefrontPage() {
           </section>
         )}
 
-        {/* Available Services */}
         {(activeTab === 'about' || activeTab === 'services') && (
           <section className="space-y-4 pb-8 border-b border-neutral-900">
             <h2 className="text-xs font-extrabold uppercase tracking-[0.2em] text-neutral-400">
@@ -264,7 +262,6 @@ export default function CreatorStorefrontPage() {
           </section>
         )}
 
-        {/* Photos Tab View */}
         {activeTab === 'photos' && (
           <section className="space-y-4 pb-8 border-b border-neutral-900">
             <h2 className="text-xs font-extrabold uppercase tracking-[0.2em] text-neutral-400">
@@ -287,7 +284,6 @@ export default function CreatorStorefrontPage() {
           </section>
         )}
 
-        {/* Reviews Section */}
         {(activeTab === 'about' || activeTab === 'reviews') && (
           <section className="space-y-4">
             <h2 className="text-xs font-extrabold uppercase tracking-[0.2em] text-neutral-400">

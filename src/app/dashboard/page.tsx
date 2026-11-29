@@ -3,20 +3,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import { createClient } from '@/lib/supabase/client'
-
-interface UserProfile {
-  id: string
-  full_name: string | null
-  username: string | null
-  bio: string | null
-  city: string | null
-  category: string | null
-  phone_number: string | null
-  hourly_rate: number | null
-  avatar_url: string | null
-  stripe_account_id: string | null
-  role: string | null
-}
+import ProfileCard, { SharedProfileData } from '@/components/ProfileCard'
 
 interface BookingRow {
   id: string
@@ -47,7 +34,7 @@ export default function DashboardPage() {
 
   const [userId, setUserId] = useState<string | null>(null)
   const [userEmail, setUserEmail] = useState<string | null>(null)
-  const [profile, setProfile] = useState<UserProfile | null>(null)
+  const [profile, setProfile] = useState<SharedProfileData | null>(null)
   const [bookings, setBookings] = useState<BookingRow[]>([])
   const [notifications, setNotifications] = useState<NotificationRow[]>([])
   const [loading, setLoading] = useState(true)
@@ -72,13 +59,7 @@ export default function DashboardPage() {
 
       const [{ data: profileData }, { data: bookingData }, { data: notifData }] =
         await Promise.all([
-          supabase
-            .from('profiles')
-            .select(
-              'id, full_name, username, bio, city, category, phone_number, hourly_rate, avatar_url, stripe_account_id, role'
-            )
-            .eq('id', user.id)
-            .maybeSingle(),
+          supabase.from('profiles').select('*').eq('id', user.id).maybeSingle(),
           supabase
             .from('bookings')
             .select(
@@ -92,7 +73,23 @@ export default function DashboardPage() {
 
       if (!active) return
 
-      if (profileData) setProfile(profileData as UserProfile)
+      const baseProfile: SharedProfileData = profileData
+        ? (profileData as SharedProfileData)
+        : {
+            id: user.id,
+            full_name: null,
+            username: null,
+            bio: null,
+            city: null,
+            category: 'creators',
+            phone_number: null,
+            hourly_rate: 0,
+            avatar_url: null,
+            stripe_account_id: null,
+            is_available: false,
+          }
+
+      setProfile(baseProfile)
       if (bookingData) setBookings(bookingData as BookingRow[])
       if (notifData) setNotifications(notifData as NotificationRow[])
       setLoading(false)
@@ -108,8 +105,6 @@ export default function DashboardPage() {
   const displayName =
     profile?.full_name || profile?.username || userEmail?.split('@')[0] || 'PULL UP Member'
   const cleanHandle = profile?.username ? profile.username.replace(/^@/, '') : null
-  const hourlyRate = Number(profile?.hourly_rate ?? 0)
-  const isAcceptingBookings = hourlyRate > 0
 
   return (
     <div className="min-h-screen bg-black text-white">
@@ -129,7 +124,7 @@ export default function DashboardPage() {
               href="/dashboard/profile"
               className="rounded-xl border border-neutral-700 px-4 py-2.5 text-xs font-bold uppercase tracking-wider text-white hover:border-white transition"
             >
-              Edit Profile & Rate
+              Full Profile & Stripe
             </Link>
             <Link
               href="/dashboard/book"
@@ -150,7 +145,7 @@ export default function DashboardPage() {
           <div className="rounded-2xl border border-neutral-800 bg-neutral-950 p-8 text-sm text-neutral-400">
             Loading your profile and dispatch activity...
           </div>
-        ) : !userId ? (
+        ) : !userId || !profile ? (
           <div className="rounded-2xl border border-neutral-800 bg-neutral-950 p-8 space-y-4">
             <h2 className="text-lg font-bold">Sign in to view your profile & dispatch hub</h2>
             <p className="text-sm text-neutral-400">
@@ -166,120 +161,31 @@ export default function DashboardPage() {
         ) : (
           <div className="grid grid-cols-1 gap-8 lg:grid-cols-12">
             <aside className="lg:col-span-4 space-y-6">
-              <section className="rounded-2xl border border-neutral-800 bg-neutral-950 p-6 space-y-5">
-                <div className="flex items-start justify-between gap-4">
-                  <div className="flex items-center gap-3.5 min-w-0">
-                    {profile?.avatar_url ? (
-                      <img
-                        src={profile.avatar_url}
-                        alt={displayName}
-                        className="h-14 w-14 rounded-2xl object-cover border border-neutral-800 shrink-0"
-                      />
-                    ) : (
-                      <div className="h-14 w-14 rounded-2xl bg-neutral-900 border border-neutral-800 flex items-center justify-center text-xl font-black text-white shrink-0">
-                        {displayName.charAt(0).toUpperCase()}
-                      </div>
-                    )}
-                    <div className="min-w-0">
-                      <h2 className="text-lg font-extrabold text-white truncate">
-                        {displayName}
-                      </h2>
-                      <p className="text-xs text-neutral-400 truncate">
-                        {cleanHandle ? `@${cleanHandle}` : 'No @handle set yet'}
-                      </p>
-                      {userEmail && (
-                        <p className="text-xs text-neutral-500 truncate mt-0.5">
-                          {userEmail}
-                        </p>
-                      )}
-                    </div>
-                  </div>
-                </div>
-
-                <p className="text-sm text-neutral-300 leading-relaxed">
-                  {profile?.bio ||
-                    'Add a bio, city, and hourly rate so hosts and talent know what you pull up for.'}
-                </p>
-
-                <dl className="grid grid-cols-2 gap-3 border-t border-neutral-900 pt-4 text-xs">
-                  <div>
-                    <dt className="font-bold uppercase tracking-wider text-neutral-500">
-                      City
-                    </dt>
-                    <dd className="mt-1 font-semibold text-white">
-                      {profile?.city || 'Not set'}
-                    </dd>
-                  </div>
-                  <div>
-                    <dt className="font-bold uppercase tracking-wider text-neutral-500">
-                      Category
-                    </dt>
-                    <dd className="mt-1 font-semibold capitalize text-white">
-                      {profile?.category?.replace('-', ' ') || 'Not set'}
-                    </dd>
-                  </div>
-                  <div>
-                    <dt className="font-bold uppercase tracking-wider text-neutral-500">
-                      Phone
-                    </dt>
-                    <dd className="mt-1 font-semibold text-white">
-                      {profile?.phone_number || 'Not set'}
-                    </dd>
-                  </div>
-                  <div>
-                    <dt className="font-bold uppercase tracking-wider text-neutral-500">
-                      Hourly Rate
-                    </dt>
-                    <dd className="mt-1 font-semibold text-white">
-                      {isAcceptingBookings ? `$${hourlyRate}/hr` : 'Not listed ($0)'}
-                    </dd>
-                  </div>
-                </dl>
-
-                <div className="border-t border-neutral-900 pt-4 space-y-2 text-xs">
-                  <div className="flex items-center justify-between">
-                    <span className="font-bold uppercase tracking-wider text-neutral-500">
-                      Booking Status
-                    </span>
-                    <span
-                      className={`font-bold uppercase tracking-wider ${
-                        isAcceptingBookings ? 'text-emerald-400' : 'text-neutral-400'
-                      }`}
-                    >
-                      {isAcceptingBookings ? 'Bookable' : 'Host / Unlisted'}
-                    </span>
-                  </div>
-                  <div className="flex items-center justify-between">
-                    <span className="font-bold uppercase tracking-wider text-neutral-500">
-                      Stripe Payouts
-                    </span>
-                    <span
-                      className={`font-bold uppercase tracking-wider ${
-                        profile?.stripe_account_id ? 'text-emerald-400' : 'text-amber-400'
-                      }`}
-                    >
-                      {profile?.stripe_account_id ? 'Connected' : 'Not Connected'}
-                    </span>
-                  </div>
-                </div>
-
-                <div className="flex flex-col gap-2.5 pt-1">
-                  <Link
-                    href="/dashboard/profile"
-                    className="w-full rounded-xl bg-white px-4 py-3 text-center text-xs font-black uppercase tracking-wider text-black hover:bg-neutral-200 transition"
-                  >
-                    Update Profile & Rate
-                  </Link>
-                  {cleanHandle && (
+              <ProfileCard
+                profile={profile}
+                email={userEmail}
+                editable
+                showPrivateDetails
+                onProfileUpdated={(updated) => setProfile(updated)}
+                footerActions={
+                  <div className="flex flex-col gap-2.5">
                     <Link
-                      href={`/u/${cleanHandle}`}
-                      className="w-full rounded-xl border border-neutral-800 bg-black px-4 py-3 text-center text-xs font-bold uppercase tracking-wider text-neutral-200 hover:border-neutral-600 transition"
+                      href="/dashboard/profile"
+                      className="w-full rounded-xl bg-white px-4 py-3 text-center text-xs font-black uppercase tracking-wider text-black hover:bg-neutral-200 transition"
                     >
-                      View Public Storefront
+                      Manage Rate & Stripe
                     </Link>
-                  )}
-                </div>
-              </section>
+                    {cleanHandle && (
+                      <Link
+                        href={`/u/${cleanHandle}`}
+                        className="w-full rounded-xl border border-neutral-800 bg-black px-4 py-3 text-center text-xs font-bold uppercase tracking-wider text-neutral-200 hover:border-neutral-600 transition"
+                      >
+                        View Public Storefront
+                      </Link>
+                    )}
+                  </div>
+                }
+              />
             </aside>
 
             <div className="lg:col-span-8 space-y-8">
