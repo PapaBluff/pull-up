@@ -5,7 +5,7 @@ import { notifyReceiverOfDispatch } from '@/lib/notifications/dispatch'
 
 const stripeSecretKey = process.env.STRIPE_SECRET_KEY
 const stripe = stripeSecretKey
-  ? new Stripe(stripeSecretKey, { apiVersion: '2025-02-24.acacia' })
+  ? new Stripe(stripeSecretKey, { apiVersion: '2026-09-30.endive' })
   : null
 
 const PLATFORM_FEE_PERCENT = 0.15
