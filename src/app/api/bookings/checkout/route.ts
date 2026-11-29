@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import Stripe from 'stripe'
 import { createClient } from '@/lib/supabase/server'
+import { notifyReceiverOfDispatch } from '@/lib/notifications/dispatch'
 
 const stripeSecretKey = process.env.STRIPE_SECRET_KEY
 const stripe = stripeSecretKey
@@ -48,7 +49,7 @@ export async function POST(request: Request) {
 
     const { data: creator, error: creatorError } = await supabase
       .from('profiles')
-      .select('id, username, full_name, hourly_rate, stripe_account_id')
+      .select('id, username, full_name, hourly_rate, stripe_account_id, phone_number')
       .eq('id', creatorId)
       .maybeSingle()
 
@@ -76,7 +77,7 @@ export async function POST(request: Request) {
         notes,
         hourly_rate_cents: hourlyRateCents,
         total_amount_cents: totalAmountCents,
-        status: totalAmountCents > 0 ? 'pending_payment' : 'accepted',
+        status: totalAmountCents > 0 ? 'pending_payment' : 'requested',
       })
       .select('id')
       .single()
@@ -88,19 +89,36 @@ export async function POST(request: Request) {
       )
     }
 
-    if (!stripe || totalAmountCents <= 0) {
-      return NextResponse.json({
-        bookingId: booking.id,
-        checkoutUrl: null,
-      })
-    }
-
     const origin =
       request.headers.get('origin') ||
       process.env.NEXT_PUBLIC_SITE_URL ||
       'http://localhost:3000'
 
     const creatorName = creator.full_name || creator.username || 'PULL UP Talent'
+
+    // Notify receiver immediately when no Stripe checkout redirect is required
+    if (!stripe || totalAmountCents <= 0) {
+      await notifyReceiverOfDispatch({
+        bookingId: booking.id,
+        creatorId: creator.id,
+        creatorName,
+        creatorPhone: creator.phone_number,
+        buyerEmail: user.email,
+        mode,
+        location,
+        hours,
+        totalAmountCents,
+        scheduledDate,
+        scheduledTime,
+        origin,
+      })
+
+      return NextResponse.json({
+        bookingId: booking.id,
+        checkoutUrl: null,
+      })
+    }
+
     const applicationFeeAmount = Math.round(totalAmountCents * PLATFORM_FEE_PERCENT)
 
     const sessionParams: Stripe.Checkout.SessionCreateParams = {
@@ -143,6 +161,22 @@ export async function POST(request: Request) {
       .from('bookings')
       .update({ stripe_session_id: session.id })
       .eq('id', booking.id)
+
+    // Also notify receiver of incoming request
+    await notifyReceiverOfDispatch({
+      bookingId: booking.id,
+      creatorId: creator.id,
+      creatorName,
+      creatorPhone: creator.phone_number,
+      buyerEmail: user.email,
+      mode,
+      location,
+      hours,
+      totalAmountCents,
+      scheduledDate,
+      scheduledTime,
+      origin,
+    })
 
     return NextResponse.json({
       bookingId: booking.id,

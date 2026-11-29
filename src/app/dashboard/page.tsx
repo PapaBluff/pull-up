@@ -8,6 +8,7 @@ interface BookingRow {
   id: string
   buyer_id: string
   creator_id: string
+  mode?: string | null
   location?: string | null
   venue_name?: string | null
   event_address?: string | null
@@ -26,8 +27,12 @@ export default function TelemetryDashboard() {
   const [tab, setTab] = useState<'all' | 'incoming' | 'outgoing'>('all')
   const [loading, setLoading] = useState(true)
   const [connecting, setConnecting] = useState(false)
+  const [liveAlert, setLiveAlert] = useState<BookingRow | null>(null)
+  const [updatingId, setUpdatingId] = useState<string | null>(null)
 
   useEffect(() => {
+    let channel: ReturnType<typeof supabase.channel> | null = null
+
     async function fetchBookings() {
       const {
         data: { user },
@@ -50,10 +55,67 @@ export default function TelemetryDashboard() {
         setBookings(data as BookingRow[])
       }
       setLoading(false)
+
+      // Subscribe to real-time incoming dispatch requests for this user
+      channel = supabase
+        .channel(`incoming-dispatch-${user.id}`)
+        .on(
+          'postgres_changes',
+          {
+            event: 'INSERT',
+            schema: 'public',
+            table: 'bookings',
+            filter: `creator_id=eq.${user.id}`,
+          },
+          (payload) => {
+            const incoming = payload.new as BookingRow
+            setBookings((prev) => [incoming, ...prev.filter((b) => b.id !== incoming.id)])
+            setLiveAlert(incoming)
+          }
+        )
+        .on(
+          'postgres_changes',
+          {
+            event: 'UPDATE',
+            schema: 'public',
+            table: 'bookings',
+          },
+          (payload) => {
+            const updated = payload.new as BookingRow
+            setBookings((prev) =>
+              prev.map((b) => (b.id === updated.id ? updated : b))
+            )
+          }
+        )
+        .subscribe()
     }
 
     fetchBookings()
+
+    return () => {
+      if (channel) {
+        supabase.removeChannel(channel)
+      }
+    }
   }, [supabase])
+
+  async function handleRespondToRequest(bookingId: string, nextStatus: 'accepted' | 'declined') {
+    setUpdatingId(bookingId)
+    const { error } = await supabase
+      .from('bookings')
+      .update({ status: nextStatus })
+      .eq('id', bookingId)
+
+    if (!error) {
+      setBookings((prev) =>
+        prev.map((b) => (b.id === bookingId ? { ...b, status: nextStatus } : b))
+      )
+      if (liveAlert?.id === bookingId) {
+        setLiveAlert(null)
+      }
+    }
+    setUpdatingId(null)
+  }
 
   async function handleConnectPayouts() {
     try {
@@ -71,6 +133,12 @@ export default function TelemetryDashboard() {
       setConnecting(false)
     }
   }
+
+  const pendingIncoming = bookings.filter(
+    (b) =>
+      b.creator_id === userId &&
+      ['requested', 'pending_payment', 'escrow_held'].includes(b.status)
+  )
 
   const filteredBookings = bookings.filter((b) => {
     if (tab === 'incoming') return b.creator_id === userId
@@ -93,7 +161,7 @@ export default function TelemetryDashboard() {
 
         <div className="flex items-center gap-3 flex-wrap">
           <Link
-            href="/profile"
+            href="/dashboard/profile"
             className="rounded-lg border border-neutral-800 bg-neutral-950 px-4 py-2.5 text-sm font-medium text-white hover:border-neutral-600 transition"
           >
             Profile & Rate
@@ -107,6 +175,42 @@ export default function TelemetryDashboard() {
           </button>
         </div>
       </div>
+
+      {/* Live Incoming Dispatch Banner */}
+      {(liveAlert || pendingIncoming.length > 0) && (
+        <div className="mb-6 rounded-2xl border border-emerald-700 bg-emerald-950/50 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div>
+            <div className="text-[11px] font-extrabold uppercase tracking-widest text-emerald-300">
+              ● NEW DISPATCH REQUEST ({pendingIncoming.length} AWAITING RESPONSE)
+            </div>
+            <p className="text-sm text-white font-semibold mt-1">
+              {(liveAlert || pendingIncoming[0])?.location || 'Incoming PULL UP appearance'}
+            </p>
+          </div>
+          <div className="flex items-center gap-2.5 shrink-0">
+            <button
+              type="button"
+              disabled={updatingId === (liveAlert || pendingIncoming[0])?.id}
+              onClick={() =>
+                handleRespondToRequest((liveAlert || pendingIncoming[0]).id, 'accepted')
+              }
+              className="rounded-xl bg-emerald-400 px-4 py-2.5 text-xs font-extrabold uppercase tracking-wider text-black hover:bg-emerald-300 transition"
+            >
+              Accept
+            </button>
+            <button
+              type="button"
+              disabled={updatingId === (liveAlert || pendingIncoming[0])?.id}
+              onClick={() =>
+                handleRespondToRequest((liveAlert || pendingIncoming[0]).id, 'declined')
+              }
+              className="rounded-xl border border-neutral-700 bg-black px-4 py-2.5 text-xs font-bold uppercase tracking-wider text-neutral-300 hover:text-white transition"
+            >
+              Decline
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Two-Sided Filter Tabs */}
       <div className="flex items-center gap-2 mb-8">
@@ -161,12 +265,15 @@ export default function TelemetryDashboard() {
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
           {filteredBookings.map((booking) => {
             const isIncoming = booking.creator_id === userId
+            const canRespond =
+              isIncoming &&
+              ['requested', 'pending_payment', 'escrow_held'].includes(booking.status)
             const roleBadge = isIncoming ? 'INCOMING GIG' : 'BOOKED BY ME'
             const title = booking.venue_name || booking.location || 'PULL UP Appearance'
             const subtitle =
               booking.event_address ||
               [booking.scheduled_date, booking.scheduled_time].filter(Boolean).join(' ') ||
-              'Scheduled Appearance'
+              (booking.mode === 'now' ? 'Immediate Dispatch' : 'Scheduled Appearance')
             const payoutDollars =
               booking.total_amount_cents != null
                 ? (booking.total_amount_cents / 100).toFixed(2)
@@ -210,12 +317,35 @@ export default function TelemetryDashboard() {
                   </div>
                 </div>
 
-                <Link
-                  href={`/dashboard/booking/${booking.id}`}
-                  className="w-full rounded-xl bg-neutral-900 border border-neutral-800 py-3 text-center text-sm font-medium text-white hover:bg-neutral-800 transition block"
-                >
-                  View Booking Control Panel
-                </Link>
+                <div className="space-y-2.5">
+                  {canRespond && (
+                    <div className="grid grid-cols-2 gap-2">
+                      <button
+                        type="button"
+                        disabled={updatingId === booking.id}
+                        onClick={() => handleRespondToRequest(booking.id, 'accepted')}
+                        className="rounded-xl bg-emerald-400 py-2.5 text-xs font-extrabold uppercase tracking-wider text-black hover:bg-emerald-300 transition"
+                      >
+                        Accept
+                      </button>
+                      <button
+                        type="button"
+                        disabled={updatingId === booking.id}
+                        onClick={() => handleRespondToRequest(booking.id, 'declined')}
+                        className="rounded-xl border border-neutral-700 bg-black py-2.5 text-xs font-bold uppercase tracking-wider text-neutral-300 hover:text-white transition"
+                      >
+                        Decline
+                      </button>
+                    </div>
+                  )}
+
+                  <Link
+                    href={`/dashboard/booking/${booking.id}`}
+                    className="w-full rounded-xl bg-neutral-900 border border-neutral-800 py-3 text-center text-sm font-medium text-white hover:bg-neutral-800 transition block"
+                  >
+                    View Booking Control Panel
+                  </Link>
+                </div>
               </div>
             )
           })}
