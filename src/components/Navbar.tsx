@@ -9,7 +9,7 @@ import { createClient } from '@/lib/supabase/client'
 const LEFT_NAV_LINKS = [
   { href: '/search', label: 'Explore' },
   { href: '/about', label: 'About' },
-  { href: '/faq', label: 'FAQ' },
+  { href: '/faq', label: 'FAQs' },
 ]
 
 export default function Navbar() {
@@ -60,10 +60,6 @@ export default function Navbar() {
     }
   }, [supabase])
 
-  const becomeAvailableHref = user
-    ? '/dashboard/profile'
-    : `/login?next=${encodeURIComponent('/dashboard/profile')}`
-
   async function handleLogout() {
     setSigningOut(true)
     await supabase.auth.signOut()
@@ -103,31 +99,14 @@ export default function Navbar() {
                 </Link>
               )
             })}
-            <Link
-              href={becomeAvailableHref}
-              className={`transition ${
-                pathname === '/dashboard/profile'
-                  ? 'text-white underline underline-offset-4'
-                  : 'hover:text-white'
-              }`}
-            >
-              Become Available
-            </Link>
           </nav>
         </div>
 
         <div className="flex items-center gap-4 text-xs font-semibold uppercase tracking-wider">
-          <Link
-            href={becomeAvailableHref}
-            className="hidden sm:inline-block text-neutral-300 hover:text-white transition"
-          >
-            Become Available
-          </Link>
-
           {user ? (
             <>
               {username && (
-                <span className="hidden lg:inline-block text-neutral-400 normal-case font-semibold">
+                <span className="text-neutral-400 normal-case font-semibold">
                   @{username}
                 </span>
               )}
@@ -158,6 +137,12 @@ export default function Navbar() {
             </>
           ) : (
             <>
+              <Link
+                href={`/login?next=${encodeURIComponent('/dashboard/profile')}`}
+                className="text-neutral-300 hover:text-white transition"
+              >
+                Become Available
+              </Link>
               <Link
                 href="/login"
                 className="text-neutral-300 hover:text-white transition"
