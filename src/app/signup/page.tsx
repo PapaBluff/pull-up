@@ -127,19 +127,7 @@ export default function SignupPage() {
   return (
     <div className="min-h-screen bg-black text-white flex flex-col items-center">
       {/* Top Bar */}
-      <header className="w-full max-w-2xl px-6 py-6 flex items-center justify-between">
-        <Link href="/" className="text-lg font-extrabold tracking-tight">
-          PULL UP
-        </Link>
-        <Link
-          href="/login"
-          className="text-xs font-semibold tracking-wider uppercase text-neutral-300 hover:text-white transition"
-        >
-          LOG IN
-        </Link>
-      </header>
-
-      <main className="w-full max-w-md px-6 pb-20 flex flex-col">
+<main className="w-full max-w-md px-6 pb-20 flex flex-col">
         <section className="pt-6 pb-8 text-center">
           <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight uppercase">
             JOIN PULL UP

@@ -1,11 +1,11 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import { createClient } from '@/lib/supabase/client'
 
 export default function ProfileSettingsPage() {
-  const supabase = createClient()
+  const supabase = useMemo(() => createClient(), [])
 
   const [userId, setUserId] = useState<string | null>(null)
   const [fullName, setFullName] = useState('')
@@ -24,10 +24,14 @@ export default function ProfileSettingsPage() {
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
+    let active = true
+
     async function loadProfile() {
       const {
         data: { user },
       } = await supabase.auth.getUser()
+
+      if (!active) return
 
       if (!user) {
         setLoading(false)
@@ -41,6 +45,8 @@ export default function ProfileSettingsPage() {
         .select('full_name, username, bio, city, category, phone_number, hourly_rate, stripe_account_id')
         .eq('id', user.id)
         .maybeSingle()
+
+      if (!active) return
 
       if (data) {
         setFullName(data.full_name || '')
@@ -57,6 +63,10 @@ export default function ProfileSettingsPage() {
     }
 
     loadProfile()
+
+    return () => {
+      active = false
+    }
   }, [supabase])
 
   async function handleSaveProfile(e: React.FormEvent) {
@@ -142,28 +152,22 @@ export default function ProfileSettingsPage() {
 
   return (
     <div className="min-h-screen bg-black text-white flex flex-col items-center">
-      <header className="w-full max-w-2xl px-6 py-6 flex items-center justify-between border-b border-neutral-900">
-        <Link href="/" className="text-lg font-extrabold tracking-tight">
-          PULL UP
-        </Link>
-        <div className="flex items-center gap-4 text-xs font-semibold uppercase tracking-wider">
+      <main className="w-full max-w-xl px-6 py-10 space-y-8">
+        <div className="flex items-start justify-between gap-4">
+          <div>
+            <h1 className="text-2xl font-extrabold tracking-tight">Your PULL UP Profile</h1>
+            <p className="text-xs text-neutral-400 mt-1">
+              Use one profile to book talent anytime—and set an hourly rate whenever you want to accept gigs yourself.
+            </p>
+          </div>
           {username && (
-            <Link href={`/u/${username}`} className="text-neutral-400 hover:text-white transition">
+            <Link
+              href={`/u/${username}`}
+              className="shrink-0 rounded-lg border border-neutral-800 px-3 py-2 text-xs font-semibold uppercase tracking-wider text-neutral-300 hover:border-white hover:text-white transition"
+            >
               Public Storefront →
             </Link>
           )}
-          <Link href="/dashboard" className="text-neutral-400 hover:text-white transition">
-            Operations Board
-          </Link>
-        </div>
-      </header>
-
-      <main className="w-full max-w-xl px-6 py-10 space-y-8">
-        <div>
-          <h1 className="text-2xl font-extrabold tracking-tight">Your PULL UP Profile</h1>
-          <p className="text-xs text-neutral-400 mt-1">
-            Use one profile to book talent anytime—and set an hourly rate whenever you want to accept gigs yourself.
-          </p>
         </div>
 
         <form onSubmit={handleSaveProfile} className="space-y-5">

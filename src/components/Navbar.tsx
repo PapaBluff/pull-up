@@ -66,20 +66,19 @@ export default function Navbar() {
     setUser(null)
     setUsername(null)
     setSigningOut(false)
-    router.push('/')
-    router.refresh()
+    window.location.href = '/'
   }
 
   return (
-    <header className="sticky top-0 z-40 border-b border-neutral-800 bg-black/95 text-white backdrop-blur">
+    <header className="sticky top-0 z-50 border-b border-neutral-800 bg-black/95 text-white backdrop-blur">
       <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-4 px-6">
         <div className="flex items-center gap-7">
-          <Link
+          <a
             href="/"
             className="text-lg font-black tracking-tight text-white shrink-0"
           >
             PULL UP
-          </Link>
+          </a>
 
           <nav
             aria-label="Primary navigation"
@@ -110,7 +109,7 @@ export default function Navbar() {
                   @{username}
                 </span>
               )}
-              <Link
+              <a
                 href="/dashboard/profile"
                 className={`transition ${
                   pathname === '/dashboard/profile'
@@ -119,13 +118,13 @@ export default function Navbar() {
                 }`}
               >
                 Profile
-              </Link>
-              <Link
+              </a>
+              <a
                 href="/dashboard"
                 className="rounded-lg bg-white px-3.5 py-2 font-bold text-black hover:bg-neutral-200 transition"
               >
                 Dashboard
-              </Link>
+              </a>
               <button
                 type="button"
                 onClick={handleLogout}

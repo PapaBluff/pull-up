@@ -66,19 +66,7 @@ function LoginForm() {
 
   return (
     <div className="min-h-screen bg-black text-white flex flex-col justify-between px-6 py-8">
-      <header className="max-w-md w-full mx-auto flex items-center justify-between">
-        <Link href="/search" className="text-xl font-black tracking-tight">
-          PULL UP
-        </Link>
-        <Link
-          href={signupHref}
-          className="text-xs font-semibold uppercase tracking-wider text-neutral-400 hover:text-white transition"
-        >
-          Create Account
-        </Link>
-      </header>
-
-      <main className="max-w-md w-full mx-auto my-auto py-10">
+<main className="max-w-md w-full mx-auto my-auto py-10">
         <div className="space-y-2 mb-8">
           <p className="text-xs font-bold uppercase tracking-widest text-neutral-400">
             Welcome Back

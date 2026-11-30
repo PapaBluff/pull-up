@@ -128,21 +128,7 @@ function SearchResultsContent() {
 
   return (
     <div className="min-h-screen bg-black text-white flex flex-col items-center">
-      <header className="w-full max-w-2xl px-6 py-6 flex items-center justify-between">
-        <Link href="/" className="text-lg font-extrabold tracking-tight">
-          PULL UP
-        </Link>
-        <div className="flex items-center gap-4 text-xs font-semibold tracking-wider uppercase">
-          <Link href="/profile" className="text-neutral-400 hover:text-white transition">
-            Offer Services
-          </Link>
-          <Link href="/dashboard" className="text-neutral-400 hover:text-white transition">
-            Dashboard
-          </Link>
-        </div>
-      </header>
-
-      <main className="w-full max-w-xl px-6 pb-20 flex flex-col">
+<main className="w-full max-w-xl px-6 pb-20 flex flex-col">
         <section className="pt-4 pb-6 space-y-4">
           <div className="flex items-center justify-between">
             <h1 className="text-xl font-extrabold tracking-tight uppercase">

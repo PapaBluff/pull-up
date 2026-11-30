@@ -130,23 +130,7 @@ export default function CreatorStorefrontPage() {
 
   return (
     <div className="min-h-screen bg-black text-white flex flex-col">
-      <header className="border-b border-neutral-900">
-        <div className="max-w-4xl mx-auto px-6 py-5 flex items-center justify-between">
-          <Link href="/" className="text-lg font-black tracking-tight">
-            PULL UP
-          </Link>
-          <div className="flex items-center gap-6 text-xs font-semibold uppercase tracking-wider">
-            <Link href="/search" className="text-neutral-300 hover:text-white transition">
-              Explore
-            </Link>
-            <Link href="/dashboard" className="text-neutral-300 hover:text-white transition">
-              Account
-            </Link>
-          </div>
-        </div>
-      </header>
-
-      <main className="w-full max-w-4xl mx-auto px-6 py-10 space-y-10">
+<main className="w-full max-w-4xl mx-auto px-6 py-10 space-y-10">
         <section className="grid grid-cols-1 md:grid-cols-12 gap-6 items-start pb-8 border-b border-neutral-900">
           <div className="md:col-span-5">
             <ProfileCard
