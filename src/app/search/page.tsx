@@ -5,19 +5,64 @@ import { useSearchParams, useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { createClient } from '@/lib/supabase/client'
 
-const CATEGORIES = [
+const GO_CATEGORIES = [
+  'Concerts',
+  'Comedy',
+  'Sports',
+  'Nightlife',
+  'Food',
+  'Festivals',
+  'Networking',
+  'Travel',
+]
+
+const DO_CATEGORIES = [
   { id: 'all', label: 'All' },
-  { id: 'home-help', label: 'Home Help' },
-  { id: 'social', label: 'Social' },
-  { id: 'creators', label: 'Creators' },
-  { id: 'learning', label: 'Learning' },
+  { id: 'creators', label: 'Content Creation' },
+  { id: 'photography', label: 'Photography' },
+  { id: 'videography', label: 'Videography' },
+  { id: 'music', label: 'Music' },
+  { id: 'business', label: 'Business' },
+  { id: 'sports', label: 'Sports' },
+  { id: 'home-help', label: 'Everyday Help' },
   { id: 'experiences', label: 'Experiences' },
+  { id: 'food-dining', label: 'Food & Dining' },
+  { id: 'social', label: 'Collaboration' },
+]
+
+const FEATURED_EVENTS = [
+  {
+    id: 'evt-1',
+    title: 'Late Night Live Session & Listening Party',
+    category: 'Concerts',
+    date: 'Friday, December 12',
+    city: 'Atlanta, GA',
+    lookingCount: 12,
+  },
+  {
+    id: 'evt-2',
+    title: 'Underground Stand-Up Showcase',
+    category: 'Comedy',
+    date: 'Saturday, December 13',
+    city: 'Atlanta, GA',
+    lookingCount: 8,
+  },
+  {
+    id: 'evt-3',
+    title: 'Founders & Creators Supper Club',
+    category: 'Networking',
+    date: 'Sunday, December 14',
+    city: 'Atlanta, GA',
+    lookingCount: 15,
+  },
 ]
 
 type TalentProfile = {
   id: string
   username: string | null
   full_name: string | null
+  bio: string | null
+  city: string | null
   avatar_url: string | null
   hourly_rate: number | null
   stripe_account_id: string | null
@@ -25,40 +70,42 @@ type TalentProfile = {
   created_at: string | null
 }
 
-function SearchResultsContent() {
+function ExploreContent() {
   const searchParams = useSearchParams()
   const router = useRouter()
   const supabase = useMemo(() => createClient(), [])
 
-  const initialQuery = searchParams.get('q') || ''
-  const initialWhen = (searchParams.get('when')?.toUpperCase() === 'SCHEDULE'
-    ? 'SCHEDULE'
-    : 'NOW') as 'NOW' | 'SCHEDULE'
-  const initialCategory = searchParams.get('category') || 'all'
-  const feed = searchParams.get('feed') || null
+  const initialMode = searchParams.get('mode') === 'go'
+    ? 'go'
+    : searchParams.get('mode') === 'do'
+    ? 'do'
+    : null
 
-  const [query, setQuery] = useState(initialQuery)
-  const [urgency, setUrgency] = useState<'NOW' | 'SCHEDULE'>(initialWhen)
-  const [category, setCategory] = useState(initialCategory)
-  const [results, setResults] = useState<TalentProfile[]>([])
+  const [mode, setMode] = useState<'go' | 'do' | null>(initialMode)
+  const [query, setQuery] = useState(searchParams.get('q') || '')
+  const [goCategory, setGoCategory] = useState<string>('All')
+  const [doCategory, setDoCategory] = useState<string>(searchParams.get('category') || 'all')
+
+  const [profiles, setProfiles] = useState<TalentProfile[]>([])
   const [isAuthenticated, setIsAuthenticated] = useState(false)
   const [loading, setLoading] = useState(true)
+
+  // Inline quick-request / event-post drawers
+  const [showRequestForm, setShowRequestForm] = useState(false)
+  const [requestText, setRequestText] = useState('')
+  const [requestSent, setRequestSent] = useState(false)
 
   useEffect(() => {
     let active = true
 
     supabase.auth.getUser().then(({ data }) => {
-      if (active) {
-        setIsAuthenticated(Boolean(data.user))
-      }
+      if (active) setIsAuthenticated(Boolean(data.user))
     })
 
     const {
       data: { subscription },
     } = supabase.auth.onAuthStateChange((_event, session) => {
-      if (active) {
-        setIsAuthenticated(Boolean(session?.user))
-      }
+      if (active) setIsAuthenticated(Boolean(session?.user))
     })
 
     return () => {
@@ -68,229 +115,620 @@ function SearchResultsContent() {
   }, [supabase])
 
   useEffect(() => {
-    async function fetchTalent() {
+    let active = true
+
+    async function loadProfiles() {
       setLoading(true)
 
-      const {
-        data: { user },
-      } = await supabase.auth.getUser()
-
-      let dbQuery = supabase
+      const { data, error } = await supabase
         .from('profiles')
-        .select('id, username, full_name, avatar_url, hourly_rate, stripe_account_id, category, created_at')
-        .gt('hourly_rate', 0)
-
-      if (user?.id) {
-        dbQuery = dbQuery.neq('id', user.id)
-      }
-
-      if (category && category !== 'all') {
-        dbQuery = dbQuery.eq('category', category)
-      }
-
-      if (query.trim()) {
-        const term = `%${query.trim()}%`
-        dbQuery = dbQuery.or(`full_name.ilike.${term},username.ilike.${term}`)
-      }
-
-      const { data, error } = await dbQuery
+        .select('id, username, full_name, bio, city, avatar_url, hourly_rate, stripe_account_id, category, created_at')
         .order('created_at', { ascending: false })
-        .limit(24)
+        .limit(40)
+
+      if (!active) return
 
       if (!error && data) {
-        setResults(data as TalentProfile[])
+        setProfiles(data as TalentProfile[])
       } else {
-        setResults([])
+        setProfiles([])
       }
       setLoading(false)
     }
 
-    fetchTalent()
-  }, [supabase, query, category, feed])
+    loadProfiles()
 
-  function updateFilters(nextQuery: string, nextWhen: 'NOW' | 'SCHEDULE', nextCat: string) {
-    const params = new URLSearchParams()
-    if (nextQuery.trim()) params.set('q', nextQuery.trim())
-    params.set('when', nextWhen.toLowerCase())
-    if (nextCat && nextCat !== 'all') params.set('category', nextCat)
-    if (feed) params.set('feed', feed)
+    return () => {
+      active = false
+    }
+  }, [supabase])
+
+  function selectMode(nextMode: 'go' | 'do') {
+    setMode(nextMode)
+    setShowRequestForm(false)
+    setRequestSent(false)
+    const params = new URLSearchParams(searchParams.toString())
+    params.set('mode', nextMode)
     router.replace(`/search?${params.toString()}`)
   }
 
-  const feedTitle =
-    feed === 'available'
-      ? 'AVAILABLE NOW'
-      : feed === 'popular'
-      ? 'POPULAR IN YOUR AREA'
-      : feed === 'recent'
-      ? 'RECENTLY BOOKED'
-      : 'DISPATCH RESULTS'
+  const filteredProfiles = useMemo(() => {
+    return profiles.filter((person) => {
+      const q = query.trim().toLowerCase()
+      const matchesQuery =
+        !q ||
+        (person.full_name && person.full_name.toLowerCase().includes(q)) ||
+        (person.username && person.username.toLowerCase().includes(q)) ||
+        (person.bio && person.bio.toLowerCase().includes(q)) ||
+        (person.city && person.city.toLowerCase().includes(q)) ||
+        (person.category && person.category.toLowerCase().includes(q))
+
+      if (mode === 'do' && doCategory !== 'all') {
+        const catLower = (person.category || '').toLowerCase()
+        const bioLower = (person.bio || '').toLowerCase()
+        const target = doCategory.toLowerCase()
+        const matchesCat =
+          catLower.includes(target) ||
+          bioLower.includes(target) ||
+          (target === 'photography' && catLower.includes('creator')) ||
+          (target === 'videography' && catLower.includes('creator'))
+        return matchesQuery && matchesCat
+      }
+
+      return matchesQuery
+    })
+  }, [profiles, query, mode, doCategory])
+
+  const filteredEvents = useMemo(() => {
+    return FEATURED_EVENTS.filter((evt) => {
+      const q = query.trim().toLowerCase()
+      const matchesQuery =
+        !q ||
+        evt.title.toLowerCase().includes(q) ||
+        evt.category.toLowerCase().includes(q) ||
+        evt.city.toLowerCase().includes(q)
+      const matchesCat = goCategory === 'All' || evt.category === goCategory
+      return matchesQuery && matchesCat
+    })
+  }, [query, goCategory])
+
+  function handleQuickSubmit(e: React.FormEvent) {
+    e.preventDefault()
+    if (!requestText.trim()) return
+    setRequestSent(true)
+    setRequestText('')
+  }
 
   return (
-    <div className="min-h-screen bg-black text-white flex flex-col items-center">
-<main className="w-full max-w-xl px-6 pb-20 flex flex-col">
-        <section className="pt-4 pb-6 space-y-4">
-          <div className="flex items-center justify-between">
-            <h1 className="text-xl font-extrabold tracking-tight uppercase">
-              {feedTitle}
-            </h1>
-            <div className="flex rounded-lg border border-neutral-800 bg-neutral-950 p-0.5">
-              {(['NOW', 'SCHEDULE'] as const).map((opt) => (
-                <button
-                  key={opt}
-                  type="button"
-                  onClick={() => {
-                    setUrgency(opt)
-                    updateFilters(query, opt, category)
-                  }}
-                  className={`px-3 py-1.5 rounded-md text-[11px] font-bold tracking-wider uppercase transition ${
-                    urgency === opt
-                      ? 'bg-white text-black'
-                      : 'text-neutral-400 hover:text-white'
-                  }`}
-                >
-                  {opt}
-                </button>
-              ))}
-            </div>
+    <div className="min-h-screen bg-black text-white">
+      <main className="mx-auto max-w-4xl px-6 py-10 space-y-10">
+        {/* Top City + Intent Fork / Mode Switcher */}
+        <section className="space-y-6">
+          <div className="flex items-center justify-between border-b border-neutral-900 pb-4">
+            <span className="text-xs font-bold uppercase tracking-widest text-neutral-400">
+              {mode === null
+                ? 'WHAT ARE YOU LOOKING FOR?'
+                : mode === 'go'
+                ? 'GO SOMEWHERE'
+                : 'DO SOMETHING'}
+            </span>
+            <span className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-neutral-300">
+              <span className="h-2 w-2 rounded-full bg-emerald-400" />
+              ATLANTA, GA
+            </span>
           </div>
 
-          <input
-            type="text"
-            value={query}
-            onChange={(e) => {
-              setQuery(e.target.value)
-              updateFilters(e.target.value, urgency, category)
-            }}
-            placeholder="Search by name or @username..."
-            className="w-full rounded-xl bg-neutral-900 border border-neutral-800 px-4 py-3.5 text-sm text-white placeholder-neutral-500 focus:outline-none focus:border-white transition"
-          />
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {/* GO SOMEWHERE CARD */}
+            <button
+              type="button"
+              onClick={() => selectMode('go')}
+              className={`text-left rounded-2xl border p-6 transition flex flex-col justify-between gap-6 cursor-pointer ${
+                mode === 'go'
+                  ? 'border-white bg-neutral-900'
+                  : 'border-neutral-800 bg-neutral-950 hover:border-neutral-600'
+              }`}
+            >
+              <div className="space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="text-lg font-black tracking-tight uppercase">
+                    GO SOMEWHERE
+                  </span>
+                  {mode === 'go' && (
+                    <span className="rounded-full bg-white px-2.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-black">
+                      ACTIVE
+                    </span>
+                  )}
+                </div>
+                <p className="text-sm text-neutral-400 leading-relaxed">
+                  Find someone to attend an event or experience with you.
+                </p>
+              </div>
+              <div>
+                <span className="inline-block rounded-xl bg-white px-4 py-2.5 text-xs font-extrabold uppercase tracking-wider text-black">
+                  EXPLORE
+                </span>
+              </div>
+            </button>
 
-          <div className="flex gap-2 overflow-x-auto pb-1 no-scrollbar">
-            {CATEGORIES.map((cat) => {
-              const active = category === cat.id
-              return (
-                <button
-                  key={cat.id}
-                  type="button"
-                  onClick={() => {
-                    setCategory(cat.id)
-                    updateFilters(query, urgency, cat.id)
-                  }}
-                  className={`shrink-0 rounded-full px-4 py-2 text-xs font-semibold border transition ${
-                    active
-                      ? 'bg-white text-black border-white'
-                      : 'bg-neutral-950 text-neutral-300 border-neutral-800 hover:border-neutral-600'
-                  }`}
-                >
-                  {cat.label}
-                </button>
-              )
-            })}
+            {/* DO SOMETHING CARD */}
+            <button
+              type="button"
+              onClick={() => selectMode('do')}
+              className={`text-left rounded-2xl border p-6 transition flex flex-col justify-between gap-6 cursor-pointer ${
+                mode === 'do'
+                  ? 'border-white bg-neutral-900'
+                  : 'border-neutral-800 bg-neutral-950 hover:border-neutral-600'
+              }`}
+            >
+              <div className="space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="text-lg font-black tracking-tight uppercase">
+                    DO SOMETHING
+                  </span>
+                  {mode === 'do' && (
+                    <span className="rounded-full bg-white px-2.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-black">
+                      ACTIVE
+                    </span>
+                  )}
+                </div>
+                <p className="text-sm text-neutral-400 leading-relaxed">
+                  Find someone to help, create, work or experience something with you.
+                </p>
+              </div>
+              <div>
+                <span className="inline-block rounded-xl bg-white px-4 py-2.5 text-xs font-extrabold uppercase tracking-wider text-black">
+                  FIND SOMEONE
+                </span>
+              </div>
+            </button>
           </div>
         </section>
 
-        <hr className="border-neutral-800" />
+        {/* MODE 1: GO SOMEWHERE */}
+        {mode === 'go' && (
+          <div className="space-y-10">
+            <section className="space-y-5">
+              <div>
+                <h1 className="text-2xl font-black tracking-tight uppercase">GO SOMEWHERE</h1>
+                <p className="text-sm text-neutral-400 mt-1">
+                  Find something worth going to. Find someone to go with.
+                </p>
+              </div>
 
-        <section className="py-6 space-y-4">
-          {loading ? (
-            <div className="space-y-3">
-              {[1, 2, 3].map((n) => (
-                <div
-                  key={n}
-                  className="h-24 rounded-xl border border-neutral-900 bg-neutral-950 animate-pulse"
-                />
-              ))}
-            </div>
-          ) : results.length === 0 ? (
-            <div className="rounded-xl border border-neutral-800 bg-neutral-950 p-8 text-center space-y-3">
-              <p className="text-sm font-semibold text-white">No talent matched that search yet</p>
-              <p className="text-xs text-neutral-400">
-                Try clearing your filters or set an hourly rate on your own profile to list yourself.
-              </p>
-              <button
-                type="button"
-                onClick={() => {
-                  setQuery('')
-                  setCategory('all')
-                  router.replace('/search')
-                }}
-                className="mt-2 inline-block rounded-xl bg-white px-5 py-2.5 text-xs font-bold tracking-wider uppercase text-black hover:bg-neutral-200 transition"
-              >
-                VIEW ALL TALENT
-              </button>
-            </div>
-          ) : (
-            results.map((person) => {
-              const displayName = person.full_name || person.username || 'PULL UP Talent'
-              const initial = displayName.charAt(0).toUpperCase()
-              const targetBookingUrl = `/dashboard/book?creatorId=${person.id}&when=${urgency.toLowerCase()}`
-              const bookHref = isAuthenticated
-                ? targetBookingUrl
-                : `/login?next=${encodeURIComponent(targetBookingUrl)}`
-              const storefrontHref = person.username
-                ? `/u/${person.username}`
-                : bookHref
+              <input
+                type="text"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="Search events, places or experiences..."
+                className="w-full rounded-xl border border-neutral-800 bg-neutral-950 px-4 py-3.5 text-sm text-white placeholder-neutral-500 focus:border-white focus:outline-none"
+              />
 
-              return (
-                <div
-                  key={person.id}
-                  className="relative rounded-xl border border-neutral-800 bg-neutral-950 p-5 flex items-center justify-between gap-4 hover:border-neutral-700 transition"
-                >
-                  <div className="flex items-center gap-3.5 min-w-0 flex-1">
-                    {person.avatar_url ? (
-                      <img
-                        src={person.avatar_url}
-                        alt={displayName}
-                        className="h-12 w-12 rounded-full object-cover border border-neutral-800 shrink-0"
-                      />
-                    ) : (
-                      <div className="h-12 w-12 rounded-full bg-neutral-900 border border-neutral-800 flex items-center justify-center text-sm font-bold text-white shrink-0">
-                        {initial}
-                      </div>
-                    )}
+              <div className="space-y-2.5">
+                <p className="text-[11px] font-bold uppercase tracking-widest text-neutral-500">
+                  EXPLORE BY CATEGORY
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  {['All', ...GO_CATEGORIES].map((cat) => {
+                    const active = goCategory === cat
+                    return (
+                      <button
+                        key={cat}
+                        type="button"
+                        onClick={() => setGoCategory(cat)}
+                        className={`rounded-full px-4 py-2 text-xs font-semibold border transition cursor-pointer ${
+                          active
+                            ? 'bg-white text-black border-white'
+                            : 'bg-neutral-950 text-neutral-300 border-neutral-800 hover:border-neutral-600'
+                        }`}
+                      >
+                        {cat}
+                      </button>
+                    )
+                  })}
+                </div>
+              </div>
+            </section>
 
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-2">
-                        <Link
-                          href={storefrontHref}
-                          className="text-base font-bold text-white truncate static before:absolute before:inset-0 before:content-['']"
-                        >
-                          {displayName}
-                        </Link>
-                        {person.stripe_account_id && (
-                          <span className="inline-flex items-center gap-1 rounded-full bg-emerald-950 border border-emerald-800 px-2 py-0.5 text-[10px] font-bold uppercase text-emerald-300 shrink-0">
-                            <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
-                            VERIFIED
-                          </span>
-                        )}
-                      </div>
+            <hr className="border-neutral-900" />
 
-                      {person.username && (
-                        <p className="text-xs text-neutral-400 mt-0.5 truncate">
-                          @{person.username}
-                        </p>
-                      )}
+            {/* HAPPENING NEAR YOU */}
+            <section className="space-y-4">
+              <div className="flex items-center justify-between">
+                <h2 className="text-xs font-bold uppercase tracking-widest text-neutral-400">
+                  HAPPENING NEAR YOU
+                </h2>
+                <span className="text-xs text-neutral-500">{filteredEvents.length} events</span>
+              </div>
 
-                      <div className="flex items-center gap-3 mt-2 text-xs text-neutral-400">
-                        <span className="font-semibold text-white">
-                          ${person.hourly_rate}/hr
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                {filteredEvents.map((evt) => (
+                  <div
+                    key={evt.id}
+                    className="rounded-2xl border border-neutral-800 bg-neutral-950 p-5 flex flex-col justify-between gap-5"
+                  >
+                    <div className="space-y-3">
+                      <div className="h-28 rounded-xl border border-neutral-800 bg-gradient-to-br from-neutral-900 via-neutral-950 to-black p-3 flex flex-col justify-between">
+                        <span className="self-start rounded-full border border-neutral-700 bg-black/80 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-neutral-300">
+                          {evt.category}
+                        </span>
+                        <span className="text-[11px] font-semibold text-neutral-400">
+                          {evt.date}
                         </span>
                       </div>
+
+                      <div>
+                        <h3 className="text-base font-bold text-white leading-snug">
+                          {evt.title}
+                        </h3>
+                        <p className="text-xs text-neutral-400 mt-1">{evt.city}</p>
+                      </div>
+                    </div>
+
+                    <div className="space-y-3 border-t border-neutral-900 pt-3">
+                      <p className="text-xs font-semibold text-emerald-400">
+                        {evt.lookingCount} people looking to go
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setShowRequestForm(true)
+                          setRequestText(`Looking for someone to pull up to: ${evt.title} (${evt.date})`)
+                        }}
+                        className="w-full rounded-xl bg-white py-2.5 text-xs font-extrabold uppercase tracking-wider text-black hover:bg-neutral-200 transition cursor-pointer"
+                      >
+                        Find someone to go with
+                      </button>
                     </div>
                   </div>
+                ))}
+              </div>
+            </section>
 
-                  <Link
-                    href={bookHref}
-                    className="relative z-10 shrink-0 rounded-xl bg-white px-4 py-3 text-xs font-bold tracking-wider uppercase text-black hover:bg-neutral-200 transition"
-                  >
-                    PULL UP
-                  </Link>
+            <hr className="border-neutral-900" />
+
+            {/* PEOPLE LOOKING TO PULL UP */}
+            <section className="space-y-4">
+              <h2 className="text-xs font-bold uppercase tracking-widest text-neutral-400">
+                PEOPLE LOOKING TO PULL UP
+              </h2>
+
+              {loading ? (
+                <div className="h-24 rounded-xl border border-neutral-900 bg-neutral-950 animate-pulse" />
+              ) : filteredProfiles.length === 0 ? (
+                <div className="rounded-xl border border-neutral-800 bg-neutral-950 p-6 text-xs text-neutral-400">
+                  No members listed yet—post your event below so people in Atlanta can pull up with you.
                 </div>
-              )
-            })
-          )}
-        </section>
+              ) : (
+                <div className="space-y-3">
+                  {filteredProfiles.map((person) => {
+                    const displayName = person.full_name || person.username || 'PULL UP Member'
+                    const initial = displayName.charAt(0).toUpperCase()
+                    const profileHref = person.username ? `/u/${person.username}` : '/dashboard/book'
+
+                    return (
+                      <div
+                        key={person.id}
+                        className="rounded-xl border border-neutral-800 bg-neutral-950 p-4 flex items-center justify-between gap-4"
+                      >
+                        <div className="flex items-center gap-3.5 min-w-0">
+                          {person.avatar_url ? (
+                            <img
+                              src={person.avatar_url}
+                              alt={displayName}
+                              className="h-11 w-11 rounded-full object-cover border border-neutral-800 shrink-0"
+                            />
+                          ) : (
+                            <div className="h-11 w-11 rounded-full bg-neutral-900 border border-neutral-800 flex items-center justify-center text-sm font-bold text-white shrink-0">
+                              {initial}
+                            </div>
+                          )}
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-2">
+                              <span className="text-sm font-bold text-white truncate">
+                                {displayName}
+                              </span>
+                              {person.username && (
+                                <span className="text-xs text-neutral-500">
+                                  @{person.username}
+                                </span>
+                              )}
+                            </div>
+                            <p className="text-xs text-neutral-300 mt-0.5 truncate">
+                              {person.bio || `Down to explore ${person.city || 'Atlanta, GA'}`}
+                            </p>
+                          </div>
+                        </div>
+
+                        <Link
+                          href={profileHref}
+                          className="shrink-0 rounded-xl border border-neutral-700 px-3.5 py-2 text-xs font-bold uppercase tracking-wider text-white hover:border-white transition"
+                        >
+                          Pull Up →
+                        </Link>
+                      </div>
+                    )
+                  })}
+                </div>
+              )}
+            </section>
+
+            {/* HAVE AN EVENT IN MIND? */}
+            <section className="rounded-2xl border border-neutral-800 bg-neutral-950 p-6 space-y-4">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div>
+                  <h3 className="text-sm font-extrabold uppercase tracking-wider text-white">
+                    HAVE AN EVENT IN MIND?
+                  </h3>
+                  <p className="text-xs text-neutral-400 mt-1">
+                    Drop the event or spot and find someone ready to go with you.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowRequestForm((prev) => !prev)
+                    setRequestSent(false)
+                  }}
+                  className="shrink-0 rounded-xl bg-white px-5 py-3 text-xs font-extrabold uppercase tracking-wider text-black hover:bg-neutral-200 transition cursor-pointer"
+                >
+                  Find someone to go with
+                </button>
+              </div>
+
+              {showRequestForm && (
+                <form onSubmit={handleQuickSubmit} className="space-y-3 pt-2 border-t border-neutral-900">
+                  <input
+                    type="text"
+                    value={requestText}
+                    onChange={(e) => setRequestText(e.target.value)}
+                    placeholder="e.g. Going to the concert at Tabernacle Friday at 9 PM..."
+                    className="w-full rounded-xl border border-neutral-800 bg-black px-4 py-3 text-sm text-white placeholder-neutral-500 focus:border-white focus:outline-none"
+                  />
+                  <div className="flex items-center justify-between gap-4">
+                    {requestSent ? (
+                      <span className="text-xs text-emerald-400">
+                        Posted to Atlanta dispatch. Members can now reply to pull up.
+                      </span>
+                    ) : (
+                      <span className="text-xs text-neutral-500">Visible to verified Atlanta members</span>
+                    )}
+                    <button
+                      type="submit"
+                      className="rounded-xl bg-white px-4 py-2 text-xs font-extrabold uppercase tracking-wider text-black"
+                    >
+                      Post Event
+                    </button>
+                  </div>
+                </form>
+              )}
+            </section>
+          </div>
+        )}
+
+        {/* MODE 2: DO SOMETHING */}
+        {mode === 'do' && (
+          <div className="space-y-10">
+            <section className="space-y-5">
+              <div>
+                <h1 className="text-2xl font-black tracking-tight uppercase">DO SOMETHING</h1>
+                <p className="text-sm text-neutral-400 mt-1">
+                  What are you trying to make happen?
+                </p>
+              </div>
+
+              <input
+                type="text"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="Search for a person, skill or activity..."
+                className="w-full rounded-xl border border-neutral-800 bg-neutral-950 px-4 py-3.5 text-sm text-white placeholder-neutral-500 focus:border-white focus:outline-none"
+              />
+
+              <div className="space-y-2.5">
+                <p className="text-[11px] font-bold uppercase tracking-widest text-neutral-500">
+                  FIND SOMEONE FOR
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  {DO_CATEGORIES.map((cat) => {
+                    const active = doCategory === cat.id
+                    return (
+                      <button
+                        key={cat.id}
+                        type="button"
+                        onClick={() => setDoCategory(cat.id)}
+                        className={`rounded-full px-4 py-2 text-xs font-semibold border transition cursor-pointer ${
+                          active
+                            ? 'bg-white text-black border-white'
+                            : 'bg-neutral-950 text-neutral-300 border-neutral-800 hover:border-neutral-600'
+                        }`}
+                      >
+                        {cat.label}
+                      </button>
+                    )
+                  })}
+                </div>
+              </div>
+            </section>
+
+            <hr className="border-neutral-900" />
+
+            {/* PEOPLE AVAILABLE */}
+            <section className="space-y-4">
+              <div className="flex items-center justify-between">
+                <h2 className="text-xs font-bold uppercase tracking-widest text-neutral-400">
+                  PEOPLE AVAILABLE
+                </h2>
+                <span className="text-xs text-neutral-500">
+                  {filteredProfiles.length} available
+                </span>
+              </div>
+
+              {loading ? (
+                <div className="space-y-3">
+                  {[1, 2, 3].map((n) => (
+                    <div
+                      key={n}
+                      className="h-28 rounded-2xl border border-neutral-900 bg-neutral-950 animate-pulse"
+                    />
+                  ))}
+                </div>
+              ) : filteredProfiles.length === 0 ? (
+                <div className="rounded-2xl border border-neutral-800 bg-neutral-950 p-8 text-center space-y-3">
+                  <p className="text-sm font-bold text-white">No one matched that filter yet</p>
+                  <p className="text-xs text-neutral-400">
+                    Clear your filter or post a request below so talent can pull up to you.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setQuery('')
+                      setDoCategory('all')
+                    }}
+                    className="rounded-xl bg-white px-5 py-2.5 text-xs font-extrabold uppercase tracking-wider text-black cursor-pointer"
+                  >
+                    Show All Available People
+                  </button>
+                </div>
+              ) : (
+                <div className="space-y-4">
+                  {filteredProfiles.map((person) => {
+                    const displayName = person.full_name || person.username || 'PULL UP Talent'
+                    const initial = displayName.charAt(0).toUpperCase()
+                    const rate = Number(person.hourly_rate || 0)
+                    const targetBookingUrl = `/dashboard/book?creatorId=${person.id}`
+                    const bookHref = isAuthenticated
+                      ? targetBookingUrl
+                      : `/login?next=${encodeURIComponent(targetBookingUrl)}`
+                    const profileHref = person.username ? `/u/${person.username}` : bookHref
+
+                    return (
+                      <div
+                        key={person.id}
+                        className="rounded-2xl border border-neutral-800 bg-neutral-950 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-5 hover:border-neutral-700 transition"
+                      >
+                        <div className="flex items-start gap-4 min-w-0">
+                          {person.avatar_url ? (
+                            <img
+                              src={person.avatar_url}
+                              alt={displayName}
+                              className="h-14 w-14 rounded-full object-cover border border-neutral-800 shrink-0"
+                            />
+                          ) : (
+                            <div className="h-14 w-14 rounded-full bg-neutral-900 border border-neutral-800 flex items-center justify-center text-base font-extrabold text-white shrink-0">
+                              {initial}
+                            </div>
+                          )}
+
+                          <div className="space-y-1.5 min-w-0">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className="text-base font-extrabold text-white">
+                                {displayName}
+                              </span>
+                              {person.username && (
+                                <span className="text-xs text-neutral-500">
+                                  @{person.username}
+                                </span>
+                              )}
+                              {person.category && (
+                                <span className="rounded-full border border-neutral-800 bg-black px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-neutral-300">
+                                  {person.category}
+                                </span>
+                              )}
+                              {person.stripe_account_id && (
+                                <span className="rounded-full border border-emerald-800 bg-emerald-950 px-2 py-0.5 text-[10px] font-bold uppercase text-emerald-300">
+                                  VERIFIED
+                                </span>
+                              )}
+                            </div>
+
+                            <p className="text-xs text-neutral-300 leading-relaxed">
+                              {person.bio || 'Available for sessions, events, and on-demand pull ups.'}
+                            </p>
+
+                            <div className="flex items-center gap-3 text-xs text-neutral-400 pt-0.5">
+                              <span>{person.city || 'Atlanta, GA'}</span>
+                              <span>·</span>
+                              <span className="font-bold text-white">
+                                {rate > 0 ? `$${rate}/hr` : 'Open to Pull Up'}
+                              </span>
+                            </div>
+                          </div>
+                        </div>
+
+                        <div className="flex sm:flex-col items-center sm:items-end gap-2 shrink-0">
+                          <Link
+                            href={profileHref}
+                            className="w-full sm:w-auto text-center rounded-xl border border-neutral-700 px-4 py-2.5 text-xs font-bold uppercase tracking-wider text-white hover:border-white transition"
+                          >
+                            View Profile
+                          </Link>
+                          <Link
+                            href={bookHref}
+                            className="w-full sm:w-auto text-center rounded-xl bg-white px-4 py-2.5 text-xs font-extrabold uppercase tracking-wider text-black hover:bg-neutral-200 transition"
+                          >
+                            Pull Up
+                          </Link>
+                        </div>
+                      </div>
+                    )
+                  })}
+                </div>
+              )}
+            </section>
+
+            {/* CAN'T FIND WHAT YOU NEED? */}
+            <section className="rounded-2xl border border-neutral-800 bg-neutral-950 p-6 space-y-4">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div>
+                  <h3 className="text-sm font-extrabold uppercase tracking-wider text-white">
+                    CAN'T FIND WHAT YOU NEED?
+                  </h3>
+                  <p className="text-xs text-neutral-400 mt-1">
+                    Describe what you need. We'll help you find someone.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowRequestForm((prev) => !prev)
+                    setRequestSent(false)
+                  }}
+                  className="shrink-0 rounded-xl bg-white px-5 py-3 text-xs font-extrabold uppercase tracking-wider text-black hover:bg-neutral-200 transition cursor-pointer"
+                >
+                  POST A REQUEST
+                </button>
+              </div>
+
+              {showRequestForm && (
+                <form onSubmit={handleQuickSubmit} className="space-y-3 pt-2 border-t border-neutral-900">
+                  <textarea
+                    rows={2}
+                    value={requestText}
+                    onChange={(e) => setRequestText(e.target.value)}
+                    placeholder="Describe what you need, where in Atlanta, and when..."
+                    className="w-full rounded-xl border border-neutral-800 bg-black px-4 py-3 text-sm text-white placeholder-neutral-500 focus:border-white focus:outline-none"
+                  />
+                  <div className="flex items-center justify-between gap-4">
+                    {requestSent ? (
+                      <span className="text-xs text-emerald-400">
+                        Request submitted. Available talent in Atlanta will be notified.
+                      </span>
+                    ) : (
+                      <span className="text-xs text-neutral-500">Direct dispatch to local talent</span>
+                    )}
+                    <button
+                      type="submit"
+                      className="rounded-xl bg-white px-4 py-2 text-xs font-extrabold uppercase tracking-wider text-black"
+                    >
+                      Submit Request
+                    </button>
+                  </div>
+                </form>
+              )}
+            </section>
+          </div>
+        )}
       </main>
     </div>
   )
@@ -301,11 +739,11 @@ export default function SearchPage() {
     <Suspense
       fallback={
         <div className="min-h-screen bg-black text-white flex items-center justify-center text-xs uppercase tracking-widest text-neutral-500">
-          LOADING...
+          LOADING EXPLORE...
         </div>
       }
     >
-      <SearchResultsContent />
+      <ExploreContent />
     </Suspense>
   )
 }
