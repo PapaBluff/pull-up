@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useEffect, useMemo, Suspense } from 'react'
+import { useState, useEffect, useMemo, useRef, Suspense } from 'react'
 import { useSearchParams, useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { createClient } from '@/lib/supabase/client'
@@ -30,9 +30,20 @@ const DO_CATEGORIES = [
   { id: 'social', label: 'Collaboration' },
 ]
 
-const FEATURED_EVENTS = [
+type FeaturedEvent = {
+  id: string
+  mode: 'go' | 'do'
+  title: string
+  category: string
+  date: string
+  city: string
+  lookingCount: number
+}
+
+const FEATURED_EVENTS: FeaturedEvent[] = [
   {
     id: 'evt-1',
+    mode: 'go',
     title: 'Late Night Live Session & Listening Party',
     category: 'Concerts',
     date: 'Friday, December 12',
@@ -41,6 +52,7 @@ const FEATURED_EVENTS = [
   },
   {
     id: 'evt-2',
+    mode: 'go',
     title: 'Underground Stand-Up Showcase',
     category: 'Comedy',
     date: 'Saturday, December 13',
@@ -49,11 +61,39 @@ const FEATURED_EVENTS = [
   },
   {
     id: 'evt-3',
+    mode: 'go',
     title: 'Founders & Creators Supper Club',
     category: 'Networking',
     date: 'Sunday, December 14',
     city: 'Atlanta, GA',
     lookingCount: 15,
+  },
+  {
+    id: 'do-1',
+    mode: 'do',
+    title: 'Midtown Streetwear Lookbook Shoot',
+    category: 'Photography',
+    date: 'Tomorrow · 2:00 PM',
+    city: 'Atlanta, GA',
+    lookingCount: 4,
+  },
+  {
+    id: 'do-2',
+    mode: 'do',
+    title: 'Podcast & Studio Content Day',
+    category: 'Content Creation',
+    date: 'Saturday, December 13',
+    city: 'Atlanta, GA',
+    lookingCount: 6,
+  },
+  {
+    id: 'do-3',
+    mode: 'do',
+    title: 'Pop-Up Launch Setup & Run-of-Show',
+    category: 'Business',
+    date: 'Sunday, December 14',
+    city: 'Atlanta, GA',
+    lookingCount: 5,
   },
 ]
 
@@ -74,23 +114,25 @@ function ExploreContent() {
   const searchParams = useSearchParams()
   const router = useRouter()
   const supabase = useMemo(() => createClient(), [])
+  const peopleSectionRef = useRef<HTMLElement | null>(null)
 
-  const initialMode = searchParams.get('mode') === 'go'
-    ? 'go'
-    : searchParams.get('mode') === 'do'
-    ? 'do'
-    : null
+  const initialMode =
+    searchParams.get('mode') === 'go'
+      ? 'go'
+      : searchParams.get('mode') === 'do'
+      ? 'do'
+      : null
 
   const [mode, setMode] = useState<'go' | 'do' | null>(initialMode)
   const [query, setQuery] = useState(searchParams.get('q') || '')
   const [goCategory, setGoCategory] = useState<string>('All')
   const [doCategory, setDoCategory] = useState<string>(searchParams.get('category') || 'all')
+  const [selectedEvent, setSelectedEvent] = useState<FeaturedEvent | null>(null)
 
   const [profiles, setProfiles] = useState<TalentProfile[]>([])
   const [isAuthenticated, setIsAuthenticated] = useState(false)
   const [loading, setLoading] = useState(true)
 
-  // Inline quick-request / event-post drawers
   const [showRequestForm, setShowRequestForm] = useState(false)
   const [requestText, setRequestText] = useState('')
   const [requestSent, setRequestSent] = useState(false)
@@ -145,11 +187,19 @@ function ExploreContent() {
 
   function selectMode(nextMode: 'go' | 'do') {
     setMode(nextMode)
+    setSelectedEvent(null)
     setShowRequestForm(false)
     setRequestSent(false)
     const params = new URLSearchParams(searchParams.toString())
     params.set('mode', nextMode)
     router.replace(`/search?${params.toString()}`)
+  }
+
+  function handleSelectEvent(evt: FeaturedEvent) {
+    setSelectedEvent(evt)
+    requestAnimationFrame(() => {
+      peopleSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    })
   }
 
   const filteredProfiles = useMemo(() => {
@@ -179,8 +229,9 @@ function ExploreContent() {
     })
   }, [profiles, query, mode, doCategory])
 
-  const filteredEvents = useMemo(() => {
+  const filteredGoEvents = useMemo(() => {
     return FEATURED_EVENTS.filter((evt) => {
+      if (evt.mode !== 'go') return false
       const q = query.trim().toLowerCase()
       const matchesQuery =
         !q ||
@@ -192,11 +243,40 @@ function ExploreContent() {
     })
   }, [query, goCategory])
 
+  const filteredDoEvents = useMemo(() => {
+    return FEATURED_EVENTS.filter((evt) => {
+      if (evt.mode !== 'do') return false
+      const q = query.trim().toLowerCase()
+      const matchesQuery =
+        !q ||
+        evt.title.toLowerCase().includes(q) ||
+        evt.category.toLowerCase().includes(q) ||
+        evt.city.toLowerCase().includes(q)
+      const activeDoLabel =
+        DO_CATEGORIES.find((c) => c.id === doCategory)?.label.toLowerCase() || 'all'
+      const matchesCat =
+        doCategory === 'all' || evt.category.toLowerCase().includes(activeDoLabel)
+      return matchesQuery && matchesCat
+    })
+  }, [query, doCategory])
+
   function handleQuickSubmit(e: React.FormEvent) {
     e.preventDefault()
     if (!requestText.trim()) return
     setRequestSent(true)
     setRequestText('')
+  }
+
+  function buildConnectHref(person: TalentProfile) {
+    const params = new URLSearchParams({ creatorId: person.id })
+    if (selectedEvent) {
+      params.set('eventTitle', selectedEvent.title)
+      params.set('eventDate', selectedEvent.date)
+    }
+    const targetBookingUrl = `/dashboard/book?${params.toString()}`
+    return isAuthenticated
+      ? targetBookingUrl
+      : `/login?next=${encodeURIComponent(targetBookingUrl)}`
   }
 
   return (
@@ -332,66 +412,94 @@ function ExploreContent() {
 
             <hr className="border-neutral-900" />
 
-            {/* HAPPENING NEAR YOU */}
+            {/* HAPPENING NEAR YOU (GO SOMEWHERE) */}
             <section className="space-y-4">
               <div className="flex items-center justify-between">
                 <h2 className="text-xs font-bold uppercase tracking-widest text-neutral-400">
                   HAPPENING NEAR YOU
                 </h2>
-                <span className="text-xs text-neutral-500">{filteredEvents.length} events</span>
+                <span className="text-xs text-neutral-500">{filteredGoEvents.length} events</span>
               </div>
 
               <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                {filteredEvents.map((evt) => (
-                  <div
-                    key={evt.id}
-                    className="rounded-2xl border border-neutral-800 bg-neutral-950 p-5 flex flex-col justify-between gap-5"
-                  >
-                    <div className="space-y-3">
-                      <div className="h-28 rounded-xl border border-neutral-800 bg-gradient-to-br from-neutral-900 via-neutral-950 to-black p-3 flex flex-col justify-between">
-                        <span className="self-start rounded-full border border-neutral-700 bg-black/80 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-neutral-300">
-                          {evt.category}
-                        </span>
-                        <span className="text-[11px] font-semibold text-neutral-400">
-                          {evt.date}
-                        </span>
+                {filteredGoEvents.map((evt) => {
+                  const isSelected = selectedEvent?.id === evt.id
+                  return (
+                    <div
+                      key={evt.id}
+                      className={`rounded-2xl border p-5 flex flex-col justify-between gap-5 transition ${
+                        isSelected
+                          ? 'border-white bg-neutral-900'
+                          : 'border-neutral-800 bg-neutral-950'
+                      }`}
+                    >
+                      <div className="space-y-3">
+                        <div className="h-28 rounded-xl border border-neutral-800 bg-gradient-to-br from-neutral-900 via-neutral-950 to-black p-3 flex flex-col justify-between">
+                          <span className="self-start rounded-full border border-neutral-700 bg-black/80 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-neutral-300">
+                            {evt.category}
+                          </span>
+                          <span className="text-[11px] font-semibold text-neutral-400">
+                            {evt.date}
+                          </span>
+                        </div>
+
+                        <div>
+                          <h3 className="text-base font-bold text-white leading-snug">
+                            {evt.title}
+                          </h3>
+                          <p className="text-xs text-neutral-400 mt-1">{evt.city}</p>
+                        </div>
                       </div>
 
-                      <div>
-                        <h3 className="text-base font-bold text-white leading-snug">
-                          {evt.title}
-                        </h3>
-                        <p className="text-xs text-neutral-400 mt-1">{evt.city}</p>
+                      <div className="space-y-3 border-t border-neutral-900 pt-3">
+                        <p className="text-xs font-semibold text-emerald-400">
+                          {evt.lookingCount} people looking to go
+                        </p>
+                        <button
+                          type="button"
+                          onClick={() => handleSelectEvent(evt)}
+                          className="w-full rounded-xl bg-white py-2.5 text-xs font-extrabold uppercase tracking-wider text-black hover:bg-neutral-200 transition cursor-pointer"
+                        >
+                          {isSelected ? 'Selected — View Companions ↓' : 'Find someone to go with'}
+                        </button>
                       </div>
                     </div>
-
-                    <div className="space-y-3 border-t border-neutral-900 pt-3">
-                      <p className="text-xs font-semibold text-emerald-400">
-                        {evt.lookingCount} people looking to go
-                      </p>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setShowRequestForm(true)
-                          setRequestText(`Looking for someone to pull up to: ${evt.title} (${evt.date})`)
-                        }}
-                        className="w-full rounded-xl bg-white py-2.5 text-xs font-extrabold uppercase tracking-wider text-black hover:bg-neutral-200 transition cursor-pointer"
-                      >
-                        Find someone to go with
-                      </button>
-                    </div>
-                  </div>
-                ))}
+                  )
+                })}
               </div>
             </section>
 
             <hr className="border-neutral-900" />
 
-            {/* PEOPLE LOOKING TO PULL UP */}
-            <section className="space-y-4">
-              <h2 className="text-xs font-bold uppercase tracking-widest text-neutral-400">
-                PEOPLE LOOKING TO PULL UP
-              </h2>
+            {/* FIND COMPANION -> VIEW PROFILES -> CONNECT */}
+            <section ref={peopleSectionRef} className="space-y-4 scroll-mt-24">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 className="text-xs font-bold uppercase tracking-widest text-neutral-400">
+                  {selectedEvent
+                    ? `COMPANIONS FOR: ${selectedEvent.title.toUpperCase()}`
+                    : 'PEOPLE LOOKING TO PULL UP'}
+                </h2>
+                {selectedEvent && (
+                  <button
+                    type="button"
+                    onClick={() => setSelectedEvent(null)}
+                    className="text-xs font-semibold text-neutral-400 hover:text-white underline cursor-pointer"
+                  >
+                    Clear event filter
+                  </button>
+                )}
+              </div>
+
+              {selectedEvent && (
+                <div className="rounded-xl border border-neutral-700 bg-neutral-900/80 px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <span className="text-neutral-200">
+                    Selected event: <strong className="text-white">{selectedEvent.title}</strong> ({selectedEvent.date})
+                  </span>
+                  <span className="text-emerald-400 font-semibold">
+                    Select a profile below to view & connect
+                  </span>
+                </div>
+              )}
 
               {loading ? (
                 <div className="h-24 rounded-xl border border-neutral-900 bg-neutral-950 animate-pulse" />
@@ -404,22 +512,23 @@ function ExploreContent() {
                   {filteredProfiles.map((person) => {
                     const displayName = person.full_name || person.username || 'PULL UP Member'
                     const initial = displayName.charAt(0).toUpperCase()
-                    const profileHref = person.username ? `/u/${person.username}` : '/dashboard/book'
+                    const connectHref = buildConnectHref(person)
+                    const profileHref = person.username ? `/u/${person.username}` : connectHref
 
                     return (
                       <div
                         key={person.id}
-                        className="rounded-xl border border-neutral-800 bg-neutral-950 p-4 flex items-center justify-between gap-4"
+                        className="rounded-xl border border-neutral-800 bg-neutral-950 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4 hover:border-neutral-700 transition"
                       >
                         <div className="flex items-center gap-3.5 min-w-0">
                           {person.avatar_url ? (
                             <img
                               src={person.avatar_url}
                               alt={displayName}
-                              className="h-11 w-11 rounded-full object-cover border border-neutral-800 shrink-0"
+                              className="h-12 w-12 rounded-full object-cover border border-neutral-800 shrink-0"
                             />
                           ) : (
-                            <div className="h-11 w-11 rounded-full bg-neutral-900 border border-neutral-800 flex items-center justify-center text-sm font-bold text-white shrink-0">
+                            <div className="h-12 w-12 rounded-full bg-neutral-900 border border-neutral-800 flex items-center justify-center text-sm font-bold text-white shrink-0">
                               {initial}
                             </div>
                           )}
@@ -435,17 +544,27 @@ function ExploreContent() {
                               )}
                             </div>
                             <p className="text-xs text-neutral-300 mt-0.5 truncate">
-                              {person.bio || `Down to explore ${person.city || 'Atlanta, GA'}`}
+                              {selectedEvent
+                                ? `Available for ${selectedEvent.title} · ${person.city || 'Atlanta, GA'}`
+                                : person.bio || `Down to explore ${person.city || 'Atlanta, GA'}`}
                             </p>
                           </div>
                         </div>
 
-                        <Link
-                          href={profileHref}
-                          className="shrink-0 rounded-xl border border-neutral-700 px-3.5 py-2 text-xs font-bold uppercase tracking-wider text-white hover:border-white transition"
-                        >
-                          Pull Up →
-                        </Link>
+                        <div className="flex items-center gap-2 shrink-0">
+                          <Link
+                            href={profileHref}
+                            className="rounded-xl border border-neutral-700 px-3.5 py-2 text-xs font-bold uppercase tracking-wider text-white hover:border-white transition"
+                          >
+                            View Profile
+                          </Link>
+                          <Link
+                            href={connectHref}
+                            className="rounded-xl bg-white px-4 py-2 text-xs font-extrabold uppercase tracking-wider text-black hover:bg-neutral-200 transition"
+                          >
+                            Pull Up
+                          </Link>
+                        </div>
                       </div>
                     )
                   })}
@@ -553,15 +672,87 @@ function ExploreContent() {
 
             <hr className="border-neutral-900" />
 
-            {/* PEOPLE AVAILABLE */}
+            {/* HAPPENING NEAR YOU (DO SOMETHING) */}
             <section className="space-y-4">
               <div className="flex items-center justify-between">
                 <h2 className="text-xs font-bold uppercase tracking-widest text-neutral-400">
-                  PEOPLE AVAILABLE
+                  HAPPENING NEAR YOU
                 </h2>
-                <span className="text-xs text-neutral-500">
-                  {filteredProfiles.length} available
-                </span>
+                <span className="text-xs text-neutral-500">{filteredDoEvents.length} active</span>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                {filteredDoEvents.map((evt) => {
+                  const isSelected = selectedEvent?.id === evt.id
+                  return (
+                    <div
+                      key={evt.id}
+                      className={`rounded-2xl border p-5 flex flex-col justify-between gap-5 transition ${
+                        isSelected
+                          ? 'border-white bg-neutral-900'
+                          : 'border-neutral-800 bg-neutral-950'
+                      }`}
+                    >
+                      <div className="space-y-3">
+                        <div className="h-28 rounded-xl border border-neutral-800 bg-gradient-to-br from-neutral-900 via-neutral-950 to-black p-3 flex flex-col justify-between">
+                          <span className="self-start rounded-full border border-neutral-700 bg-black/80 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-neutral-300">
+                            {evt.category}
+                          </span>
+                          <span className="text-[11px] font-semibold text-neutral-400">
+                            {evt.date}
+                          </span>
+                        </div>
+
+                        <div>
+                          <h3 className="text-base font-bold text-white leading-snug">
+                            {evt.title}
+                          </h3>
+                          <p className="text-xs text-neutral-400 mt-1">{evt.city}</p>
+                        </div>
+                      </div>
+
+                      <div className="space-y-3 border-t border-neutral-900 pt-3">
+                        <p className="text-xs font-semibold text-emerald-400">
+                          {evt.lookingCount} people collaborating
+                        </p>
+                        <button
+                          type="button"
+                          onClick={() => handleSelectEvent(evt)}
+                          className="w-full rounded-xl bg-white py-2.5 text-xs font-extrabold uppercase tracking-wider text-black hover:bg-neutral-200 transition cursor-pointer"
+                        >
+                          {isSelected ? 'Selected — View Talent ↓' : 'Find someone to pull up'}
+                        </button>
+                      </div>
+                    </div>
+                  )
+                })}
+              </div>
+            </section>
+
+            <hr className="border-neutral-900" />
+
+            {/* PEOPLE AVAILABLE */}
+            <section ref={peopleSectionRef} className="space-y-4 scroll-mt-24">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 className="text-xs font-bold uppercase tracking-widest text-neutral-400">
+                  {selectedEvent
+                    ? `PEOPLE FOR: ${selectedEvent.title.toUpperCase()}`
+                    : 'PEOPLE AVAILABLE'}
+                </h2>
+                <div className="flex items-center gap-3">
+                  {selectedEvent && (
+                    <button
+                      type="button"
+                      onClick={() => setSelectedEvent(null)}
+                      className="text-xs font-semibold text-neutral-400 hover:text-white underline cursor-pointer"
+                    >
+                      Clear selection
+                    </button>
+                  )}
+                  <span className="text-xs text-neutral-500">
+                    {filteredProfiles.length} available
+                  </span>
+                </div>
               </div>
 
               {loading ? (
@@ -584,6 +775,7 @@ function ExploreContent() {
                     onClick={() => {
                       setQuery('')
                       setDoCategory('all')
+                      setSelectedEvent(null)
                     }}
                     className="rounded-xl bg-white px-5 py-2.5 text-xs font-extrabold uppercase tracking-wider text-black cursor-pointer"
                   >
@@ -596,11 +788,8 @@ function ExploreContent() {
                     const displayName = person.full_name || person.username || 'PULL UP Talent'
                     const initial = displayName.charAt(0).toUpperCase()
                     const rate = Number(person.hourly_rate || 0)
-                    const targetBookingUrl = `/dashboard/book?creatorId=${person.id}`
-                    const bookHref = isAuthenticated
-                      ? targetBookingUrl
-                      : `/login?next=${encodeURIComponent(targetBookingUrl)}`
-                    const profileHref = person.username ? `/u/${person.username}` : bookHref
+                    const connectHref = buildConnectHref(person)
+                    const profileHref = person.username ? `/u/${person.username}` : connectHref
 
                     return (
                       <div
@@ -664,7 +853,7 @@ function ExploreContent() {
                             View Profile
                           </Link>
                           <Link
-                            href={bookHref}
+                            href={connectHref}
                             className="w-full sm:w-auto text-center rounded-xl bg-white px-4 py-2.5 text-xs font-extrabold uppercase tracking-wider text-black hover:bg-neutral-200 transition"
                           >
                             Pull Up
