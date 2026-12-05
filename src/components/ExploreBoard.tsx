@@ -258,7 +258,7 @@ function ExploreBoardContent({ basePath = '/' }: { basePath?: string }) {
   }
 
   const filteredProfiles = useMemo(() => {
-    return profiles.filter((person) => {
+    const matched = profiles.filter((person) => {
       const q = query.trim().toLowerCase()
       const matchesQuery =
         !q ||
@@ -282,7 +282,24 @@ function ExploreBoardContent({ basePath = '/' }: { basePath?: string }) {
 
       return matchesQuery
     })
-  }, [profiles, query, mode, doCategory])
+
+    if (!selectedEvent) return matched
+
+    const targetCat = selectedEvent.category.toLowerCase()
+    return [...matched].sort((a, b) => {
+      const aMatch =
+        (a.category || "").toLowerCase().includes(targetCat) ||
+        (a.bio || "").toLowerCase().includes(targetCat)
+          ? 1
+          : 0
+      const bMatch =
+        (b.category || "").toLowerCase().includes(targetCat) ||
+        (b.bio || "").toLowerCase().includes(targetCat)
+          ? 1
+          : 0
+      return bMatch - aMatch
+    })
+  }, [profiles, query, mode, doCategory, selectedEvent])
 
   const filteredGoEvents = useMemo(() => {
     return events.filter((evt) => {
@@ -508,6 +525,35 @@ function ExploreBoardContent({ basePath = '/' }: { basePath?: string }) {
                 <span className="text-xs text-neutral-500">{filteredGoEvents.length} events</span>
               </div>
 
+              {filteredGoEvents.length === 0 ? (
+                <div className="rounded-2xl border border-neutral-800 bg-neutral-950 p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                  <div>
+                    <p className="text-sm font-bold text-white">No events match that filter yet</p>
+                    <p className="text-xs text-neutral-400 mt-0.5">
+                      Clear your search/category or post where you are going so others can join.
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setQuery("")
+                        setGoCategory("All")
+                      }}
+                      className="rounded-xl border border-neutral-700 px-4 py-2 text-xs font-bold uppercase tracking-wider text-white hover:border-white transition cursor-pointer"
+                    >
+                      Reset Filters
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => window.scrollTo({ top: document.body.scrollHeight, behavior: "smooth" })}
+                      className="rounded-xl bg-white px-4 py-2 text-xs font-extrabold uppercase tracking-wider text-black hover:bg-neutral-200 transition cursor-pointer"
+                    >
+                      + Post Event
+                    </button>
+                  </div>
+                </div>
+              ) : (
               <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                 {filteredGoEvents.map((evt) => {
                   const isOwnPost = Boolean(userId && evt.creator_id === userId)
@@ -597,6 +643,7 @@ function ExploreBoardContent({ basePath = '/' }: { basePath?: string }) {
                   )
                 })}
               </div>
+              )}
             </section>
             )}
 
@@ -654,7 +701,10 @@ function ExploreBoardContent({ basePath = '/' }: { basePath?: string }) {
                     const displayName = person.full_name || person.username || 'PULL UP Member'
                     const initial = displayName.charAt(0).toUpperCase()
                     const connectHref = buildConnectHref(person)
-                    const profileHref = person.username ? `/u/${person.username}` : connectHref
+                    const eventQuery = selectedEvent
+                      ? `?eventTitle=${encodeURIComponent(selectedEvent.title)}&eventDate=${encodeURIComponent(selectedEvent.event_date)}`
+                      : ""
+                    const profileHref = person.username ? `/u/${person.username}${eventQuery}` : connectHref
 
                     return (
                       <div
@@ -856,6 +906,35 @@ function ExploreBoardContent({ basePath = '/' }: { basePath?: string }) {
                 <span className="text-xs text-neutral-500">{filteredDoEvents.length} active</span>
               </div>
 
+              {filteredDoEvents.length === 0 ? (
+                <div className="rounded-2xl border border-neutral-800 bg-neutral-950 p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                  <div>
+                    <p className="text-sm font-bold text-white">No active requests in this filter yet</p>
+                    <p className="text-xs text-neutral-400 mt-0.5">
+                      Clear your filter or post what you need done so local talent can pull up.
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setQuery("")
+                        setDoCategory("all")
+                      }}
+                      className="rounded-xl border border-neutral-700 px-4 py-2 text-xs font-bold uppercase tracking-wider text-white hover:border-white transition cursor-pointer"
+                    >
+                      Reset Filters
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => window.scrollTo({ top: document.body.scrollHeight, behavior: "smooth" })}
+                      className="rounded-xl bg-white px-4 py-2 text-xs font-extrabold uppercase tracking-wider text-black hover:bg-neutral-200 transition cursor-pointer"
+                    >
+                      + Post Request
+                    </button>
+                  </div>
+                </div>
+              ) : (
               <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                 {filteredDoEvents.map((evt) => {
                   const isOwnPost = Boolean(userId && evt.creator_id === userId)
@@ -945,6 +1024,7 @@ function ExploreBoardContent({ basePath = '/' }: { basePath?: string }) {
                   )
                 })}
               </div>
+              )}
             </section>
             )}
 
