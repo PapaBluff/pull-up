@@ -1,0 +1,1078 @@
+'use client'
+
+import { useState, useEffect, useMemo, useRef, Suspense } from 'react'
+import { useSearchParams, useRouter } from 'next/navigation'
+import Link from 'next/link'
+import { createClient } from '@/lib/supabase/client'
+
+const GO_CATEGORIES = [
+  'Concerts',
+  'Comedy',
+  'Sports',
+  'Nightlife',
+  'Food',
+  'Festivals',
+  'Networking',
+  'Travel',
+]
+
+const DO_CATEGORIES = [
+  { id: 'all', label: 'All' },
+  { id: 'creators', label: 'Content Creation' },
+  { id: 'photography', label: 'Photography' },
+  { id: 'videography', label: 'Videography' },
+  { id: 'music', label: 'Music' },
+  { id: 'business', label: 'Business' },
+  { id: 'sports', label: 'Sports' },
+  { id: 'home-help', label: 'Everyday Help' },
+  { id: 'experiences', label: 'Experiences' },
+  { id: 'food-dining', label: 'Food & Dining' },
+  { id: 'social', label: 'Collaboration' },
+]
+
+type DispatchEvent = {
+  id: string
+  creator_id?: string | null
+  mode: 'go' | 'do'
+  title: string
+  category: string
+  event_date: string
+  city: string
+  looking_count: number
+}
+
+type TalentProfile = {
+  id: string
+  username: string | null
+  full_name: string | null
+  bio: string | null
+  city: string | null
+  avatar_url: string | null
+  hourly_rate: number | null
+  stripe_account_id: string | null
+  category: string | null
+  created_at: string | null
+}
+
+function ExploreBoardContent({ basePath = '/' }: { basePath?: string }) {
+  const searchParams = useSearchParams()
+  const router = useRouter()
+  const supabase = useMemo(() => createClient(), [])
+  const peopleSectionRef = useRef<HTMLElement | null>(null)
+
+  const initialMode =
+    searchParams.get('mode') === 'go'
+      ? 'go'
+      : searchParams.get('mode') === 'do'
+      ? 'do'
+      : null
+
+  const [mode, setMode] = useState<'go' | 'do' | null>(initialMode)
+  const [query, setQuery] = useState(searchParams.get('q') || '')
+  const [goCategory, setGoCategory] = useState<string>('All')
+  const [doCategory, setDoCategory] = useState<string>(searchParams.get('category') || 'all')
+  const [selectedEvent, setSelectedEvent] = useState<DispatchEvent | null>(null)
+
+  const [events, setEvents] = useState<DispatchEvent[]>([])
+  const [profiles, setProfiles] = useState<TalentProfile[]>([])
+  const [userId, setUserId] = useState<string | null>(null)
+  const [loading, setLoading] = useState(true)
+
+  const [showRequestForm, setShowRequestForm] = useState(false)
+  const [requestTitle, setRequestTitle] = useState('')
+  const [requestCategory, setRequestCategory] = useState('Concerts')
+  const [requestDate, setRequestDate] = useState('This Weekend')
+  const [posting, setPosting] = useState(false)
+  const [deletingId, setDeletingId] = useState<string | null>(null)
+  const [postError, setPostError] = useState<string | null>(null)
+  const [requestSent, setRequestSent] = useState(false)
+
+  useEffect(() => {
+    let active = true
+
+    supabase.auth.getUser().then(({ data }) => {
+      if (active) setUserId(data.user?.id ?? null)
+    })
+
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange((_event, session) => {
+      if (active) setUserId(session?.user?.id ?? null)
+    })
+
+    return () => {
+      active = false
+      subscription.unsubscribe()
+    }
+  }, [supabase])
+
+  useEffect(() => {
+    let active = true
+
+    async function loadData() {
+      setLoading(true)
+
+      const [eventsRes, profilesRes] = await Promise.all([
+        supabase
+          .from('dispatch_events')
+          .select('id, creator_id, mode, title, category, event_date, city, looking_count')
+          .order('created_at', { ascending: false })
+          .limit(30),
+        supabase
+          .from('profiles')
+          .select('id, username, full_name, bio, city, avatar_url, hourly_rate, stripe_account_id, category, created_at')
+          .order('created_at', { ascending: false })
+          .limit(40),
+      ])
+
+      if (!active) return
+
+      if (!eventsRes.error && eventsRes.data) {
+        setEvents(eventsRes.data as DispatchEvent[])
+      }
+
+      if (!profilesRes.error && profilesRes.data) {
+        setProfiles(profilesRes.data as TalentProfile[])
+      }
+
+      setLoading(false)
+    }
+
+    loadData()
+
+    return () => {
+      active = false
+    }
+  }, [supabase])
+
+  function selectMode(nextMode: 'go' | 'do') {
+    setMode(nextMode)
+    setSelectedEvent(null)
+    setShowRequestForm(false)
+    setRequestSent(false)
+    setPostError(null)
+    setRequestCategory(nextMode === 'go' ? 'Concerts' : 'Content Creation')
+    const params = new URLSearchParams(searchParams.toString())
+    params.set('mode', nextMode)
+    router.replace(`${basePath}?${params.toString()}`)
+  }
+
+  function handleSelectEvent(evt: DispatchEvent) {
+    if (userId && evt.creator_id === userId) return
+    setSelectedEvent(evt)
+    requestAnimationFrame(() => {
+      peopleSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    })
+  }
+
+  async function handleDeleteOwnEvent(evtId: string) {
+    if (!userId) return
+    setDeletingId(evtId)
+
+    const { error } = await supabase
+      .from('dispatch_events')
+      .delete()
+      .eq('id', evtId)
+      .eq('creator_id', userId)
+
+    if (!error) {
+      setEvents((prev) => prev.filter((item) => item.id !== evtId))
+      if (selectedEvent?.id === evtId) {
+        setSelectedEvent(null)
+      }
+    }
+
+    setDeletingId(null)
+  }
+
+  const filteredProfiles = useMemo(() => {
+    return profiles.filter((person) => {
+      const q = query.trim().toLowerCase()
+      const matchesQuery =
+        !q ||
+        (person.full_name && person.full_name.toLowerCase().includes(q)) ||
+        (person.username && person.username.toLowerCase().includes(q)) ||
+        (person.bio && person.bio.toLowerCase().includes(q)) ||
+        (person.city && person.city.toLowerCase().includes(q)) ||
+        (person.category && person.category.toLowerCase().includes(q))
+
+      if (mode === 'do' && doCategory !== 'all') {
+        const catLower = (person.category || '').toLowerCase()
+        const bioLower = (person.bio || '').toLowerCase()
+        const target = doCategory.toLowerCase()
+        const matchesCat =
+          catLower.includes(target) ||
+          bioLower.includes(target) ||
+          (target === 'photography' && catLower.includes('creator')) ||
+          (target === 'videography' && catLower.includes('creator'))
+        return matchesQuery && matchesCat
+      }
+
+      return matchesQuery
+    })
+  }, [profiles, query, mode, doCategory])
+
+  const filteredGoEvents = useMemo(() => {
+    return events.filter((evt) => {
+      if (evt.mode !== 'go') return false
+      const q = query.trim().toLowerCase()
+      const matchesQuery =
+        !q ||
+        evt.title.toLowerCase().includes(q) ||
+        evt.category.toLowerCase().includes(q) ||
+        evt.city.toLowerCase().includes(q)
+      const matchesCat = goCategory === 'All' || evt.category === goCategory
+      return matchesQuery && matchesCat
+    })
+  }, [events, query, goCategory])
+
+  const filteredDoEvents = useMemo(() => {
+    return events.filter((evt) => {
+      if (evt.mode !== 'do') return false
+      const q = query.trim().toLowerCase()
+      const matchesQuery =
+        !q ||
+        evt.title.toLowerCase().includes(q) ||
+        evt.category.toLowerCase().includes(q) ||
+        evt.city.toLowerCase().includes(q)
+      const activeDoLabel =
+        DO_CATEGORIES.find((c) => c.id === doCategory)?.label.toLowerCase() || 'all'
+      const matchesCat =
+        doCategory === 'all' || evt.category.toLowerCase().includes(activeDoLabel)
+      return matchesQuery && matchesCat
+    })
+  }, [events, query, doCategory])
+
+  async function handleQuickSubmit(e: React.FormEvent) {
+    e.preventDefault()
+    if (!requestTitle.trim() || !mode) return
+
+    if (!userId) {
+      router.push(`/login?next=${encodeURIComponent(`${basePath}?mode=${mode}`)}`)
+      return
+    }
+
+    setPosting(true)
+    setPostError(null)
+
+    const { data, error } = await supabase
+      .from('dispatch_events')
+      .insert({
+        creator_id: userId,
+        mode,
+        title: requestTitle.trim(),
+        category: requestCategory,
+        event_date: requestDate.trim() || 'This Weekend',
+        city: 'Atlanta, GA',
+        looking_count: 1,
+      })
+      .select('id, creator_id, mode, title, category, event_date, city, looking_count')
+      .single()
+
+    if (error) {
+      setPostError(error.message)
+    } else if (data) {
+      setEvents((prev) => [data as DispatchEvent, ...prev])
+      setSelectedEvent(data as DispatchEvent)
+      setRequestSent(true)
+      setRequestTitle('')
+    }
+
+    setPosting(false)
+  }
+
+  function buildConnectHref(person: TalentProfile) {
+    const params = new URLSearchParams({ creatorId: person.id })
+    if (selectedEvent) {
+      params.set('eventTitle', selectedEvent.title)
+      params.set('eventDate', selectedEvent.event_date)
+    }
+    const targetBookingUrl = `/dashboard/book?${params.toString()}`
+    return userId
+      ? targetBookingUrl
+      : `/login?next=${encodeURIComponent(targetBookingUrl)}`
+  }
+
+  return (
+    <div className="min-h-screen bg-black text-white">
+      <main className="mx-auto max-w-4xl px-6 py-10 space-y-10">
+        {/* Top City + Intent Fork / Mode Switcher */}
+        <section className="space-y-6">
+          <div className="flex items-center justify-between border-b border-neutral-900 pb-4">
+            <span className="text-xs font-bold uppercase tracking-widest text-neutral-400">
+              {mode === null
+                ? 'WHAT ARE YOU LOOKING FOR?'
+                : mode === 'go'
+                ? 'GO SOMEWHERE'
+                : 'DO SOMETHING'}
+            </span>
+            <span className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-neutral-300">
+              <span className="h-2 w-2 rounded-full bg-emerald-400" />
+              ATLANTA, GA
+            </span>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {/* GO SOMEWHERE CARD */}
+            <button
+              type="button"
+              onClick={() => selectMode('go')}
+              className={`text-left rounded-2xl border p-6 transition flex flex-col justify-between gap-6 cursor-pointer ${
+                mode === 'go'
+                  ? 'border-white bg-neutral-900'
+                  : 'border-neutral-800 bg-neutral-950 hover:border-neutral-600'
+              }`}
+            >
+              <div className="space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="text-lg font-black tracking-tight uppercase">
+                    GO SOMEWHERE
+                  </span>
+                  {mode === 'go' && (
+                    <span className="rounded-full bg-white px-2.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-black">
+                      ACTIVE
+                    </span>
+                  )}
+                </div>
+                <p className="text-sm text-neutral-400 leading-relaxed">
+                  Find someone to attend an event or experience with you.
+                </p>
+              </div>
+              <div>
+                <span className="inline-block rounded-xl bg-white px-4 py-2.5 text-xs font-extrabold uppercase tracking-wider text-black">
+                  EXPLORE
+                </span>
+              </div>
+            </button>
+
+            {/* DO SOMETHING CARD */}
+            <button
+              type="button"
+              onClick={() => selectMode('do')}
+              className={`text-left rounded-2xl border p-6 transition flex flex-col justify-between gap-6 cursor-pointer ${
+                mode === 'do'
+                  ? 'border-white bg-neutral-900'
+                  : 'border-neutral-800 bg-neutral-950 hover:border-neutral-600'
+              }`}
+            >
+              <div className="space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="text-lg font-black tracking-tight uppercase">
+                    DO SOMETHING
+                  </span>
+                  {mode === 'do' && (
+                    <span className="rounded-full bg-white px-2.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-black">
+                      ACTIVE
+                    </span>
+                  )}
+                </div>
+                <p className="text-sm text-neutral-400 leading-relaxed">
+                  Find someone to help, create, work or experience something with you.
+                </p>
+              </div>
+              <div>
+                <span className="inline-block rounded-xl bg-white px-4 py-2.5 text-xs font-extrabold uppercase tracking-wider text-black">
+                  FIND SOMEONE
+                </span>
+              </div>
+            </button>
+          </div>
+        </section>
+
+        {/* MODE 1: GO SOMEWHERE */}
+        {mode === 'go' && (
+          <div className="space-y-10">
+            <section className="space-y-5">
+              <div>
+                <h1 className="text-2xl font-black tracking-tight uppercase">GO SOMEWHERE</h1>
+                <p className="text-sm text-neutral-400 mt-1">
+                  Find something worth going to. Find someone to go with.
+                </p>
+              </div>
+
+              <input
+                type="text"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="Search events, places or experiences..."
+                className="w-full rounded-xl border border-neutral-800 bg-neutral-950 px-4 py-3.5 text-sm text-white placeholder-neutral-500 focus:border-white focus:outline-none"
+              />
+
+              <div className="space-y-2.5">
+                <p className="text-[11px] font-bold uppercase tracking-widest text-neutral-500">
+                  EXPLORE BY CATEGORY
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  {['All', ...GO_CATEGORIES].map((cat) => {
+                    const active = goCategory === cat
+                    return (
+                      <button
+                        key={cat}
+                        type="button"
+                        onClick={() => setGoCategory(cat)}
+                        className={`rounded-full px-4 py-2 text-xs font-semibold border transition cursor-pointer ${
+                          active
+                            ? 'bg-white text-black border-white'
+                            : 'bg-neutral-950 text-neutral-300 border-neutral-800 hover:border-neutral-600'
+                        }`}
+                      >
+                        {cat}
+                      </button>
+                    )
+                  })}
+                </div>
+              </div>
+            </section>
+
+            <hr className="border-neutral-900" />
+
+            {/* HAPPENING NEAR YOU (GO SOMEWHERE) */}
+            <section className="space-y-4">
+              <div className="flex items-center justify-between">
+                <h2 className="text-xs font-bold uppercase tracking-widest text-neutral-400">
+                  HAPPENING NEAR YOU
+                </h2>
+                <span className="text-xs text-neutral-500">{filteredGoEvents.length} events</span>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                {filteredGoEvents.map((evt) => {
+                  const isOwnPost = Boolean(userId && evt.creator_id === userId)
+                  const isSelected = !isOwnPost && selectedEvent?.id === evt.id
+                  return (
+                    <div
+                      key={evt.id}
+                      className={`rounded-2xl border p-5 flex flex-col justify-between gap-5 transition ${
+                        isSelected
+                          ? 'border-white bg-neutral-900'
+                          : isOwnPost
+                          ? 'border-neutral-700 bg-neutral-950/90'
+                          : 'border-neutral-800 bg-neutral-950'
+                      }`}
+                    >
+                      <div className="space-y-3">
+                        <div className="h-28 rounded-xl border border-neutral-800 bg-gradient-to-br from-neutral-900 via-neutral-950 to-black p-3 flex flex-col justify-between">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="rounded-full border border-neutral-700 bg-black/80 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-neutral-300">
+                              {evt.category}
+                            </span>
+                            {isOwnPost && (
+                              <span className="rounded-full bg-white px-2.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-black">
+                                YOUR POST
+                              </span>
+                            )}
+                          </div>
+                          <span className="text-[11px] font-semibold text-neutral-400">
+                            {evt.event_date}
+                          </span>
+                        </div>
+
+                        <div>
+                          <h3 className="text-base font-bold text-white leading-snug">
+                            {evt.title}
+                          </h3>
+                          <p className="text-xs text-neutral-400 mt-1">{evt.city}</p>
+                        </div>
+                      </div>
+
+                      <div className="space-y-3 border-t border-neutral-900 pt-3">
+                        <p className="text-xs font-semibold text-emerald-400">
+                          {isOwnPost
+                            ? 'Hosted by you · Live in feed'
+                            : `${evt.looking_count} ${evt.looking_count === 1 ? 'person' : 'people'} looking to go`}
+                        </p>
+
+                        {isOwnPost ? (
+                          <div className="flex items-center gap-2">
+                            <span className="flex-1 rounded-xl border border-neutral-800 bg-neutral-900 py-2.5 text-center text-[11px] font-bold uppercase tracking-wider text-neutral-400 select-none">
+                              Your Event
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteOwnEvent(evt.id)}
+                              disabled={deletingId === evt.id}
+                              className="rounded-xl border border-neutral-800 px-3 py-2.5 text-[11px] font-bold uppercase tracking-wider text-neutral-400 hover:border-rose-800 hover:text-rose-400 transition cursor-pointer disabled:opacity-50"
+                            >
+                              {deletingId === evt.id ? '...' : 'Remove'}
+                            </button>
+                          </div>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => handleSelectEvent(evt)}
+                            className="w-full rounded-xl bg-white py-2.5 text-xs font-extrabold uppercase tracking-wider text-black hover:bg-neutral-200 transition cursor-pointer"
+                          >
+                            {isSelected ? 'Selected — View Companions ↓' : 'Find someone to go with'}
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  )
+                })}
+              </div>
+            </section>
+
+            <hr className="border-neutral-900" />
+
+            {/* FIND COMPANION -> VIEW PROFILES -> CONNECT */}
+            <section ref={peopleSectionRef} className="space-y-4 scroll-mt-24">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 className="text-xs font-bold uppercase tracking-widest text-neutral-400">
+                  {selectedEvent
+                    ? `COMPANIONS FOR: ${selectedEvent.title.toUpperCase()}`
+                    : 'PEOPLE LOOKING TO PULL UP'}
+                </h2>
+                {selectedEvent && (
+                  <button
+                    type="button"
+                    onClick={() => setSelectedEvent(null)}
+                    className="text-xs font-semibold text-neutral-400 hover:text-white underline cursor-pointer"
+                  >
+                    Clear event filter
+                  </button>
+                )}
+              </div>
+
+              {selectedEvent && (
+                <div className="rounded-xl border border-neutral-700 bg-neutral-900/80 px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <span className="text-neutral-200">
+                    Selected event: <strong className="text-white">{selectedEvent.title}</strong> ({selectedEvent.event_date})
+                  </span>
+                  <span className="text-emerald-400 font-semibold">
+                    Select a profile below to view & connect
+                  </span>
+                </div>
+              )}
+
+              {loading ? (
+                <div className="h-24 rounded-xl border border-neutral-900 bg-neutral-950 animate-pulse" />
+              ) : filteredProfiles.length === 0 ? (
+                <div className="rounded-xl border border-neutral-800 bg-neutral-950 p-6 text-xs text-neutral-400">
+                  No members listed yet—post your event below so people in Atlanta can pull up with you.
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  {filteredProfiles.map((person) => {
+                    const isSelf = Boolean(userId && person.id === userId)
+                    const displayName = person.full_name || person.username || 'PULL UP Member'
+                    const initial = displayName.charAt(0).toUpperCase()
+                    const connectHref = buildConnectHref(person)
+                    const profileHref = person.username ? `/u/${person.username}` : connectHref
+
+                    return (
+                      <div
+                        key={person.id}
+                        className="rounded-xl border border-neutral-800 bg-neutral-950 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4 hover:border-neutral-700 transition"
+                      >
+                        <div className="flex items-center gap-3.5 min-w-0">
+                          {person.avatar_url ? (
+                            <img
+                              src={person.avatar_url}
+                              alt={displayName}
+                              className="h-12 w-12 rounded-full object-cover border border-neutral-800 shrink-0"
+                            />
+                          ) : (
+                            <div className="h-12 w-12 rounded-full bg-neutral-900 border border-neutral-800 flex items-center justify-center text-sm font-bold text-white shrink-0">
+                              {initial}
+                            </div>
+                          )}
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-2">
+                              <span className="text-sm font-bold text-white truncate">
+                                {displayName}
+                              </span>
+                              {person.username && (
+                                <span className="text-xs text-neutral-500">
+                                  @{person.username}
+                                </span>
+                              )}
+                              {isSelf && (
+                                <span className="rounded-full border border-neutral-700 px-2 py-0.5 text-[10px] font-bold uppercase text-neutral-300">
+                                  YOU
+                                </span>
+                              )}
+                            </div>
+                            <p className="text-xs text-neutral-300 mt-0.5 truncate">
+                              {selectedEvent
+                                ? `Available for ${selectedEvent.title} · ${person.city || 'Atlanta, GA'}`
+                                : person.bio || `Down to explore ${person.city || 'Atlanta, GA'}`}
+                            </p>
+                          </div>
+                        </div>
+
+                        <div className="flex items-center gap-2 shrink-0">
+                          <Link
+                            href={isSelf ? '/dashboard/profile' : profileHref}
+                            className="rounded-xl border border-neutral-700 px-3.5 py-2 text-xs font-bold uppercase tracking-wider text-white hover:border-white transition"
+                          >
+                            {isSelf ? 'Edit Profile' : 'View Profile'}
+                          </Link>
+                          {!isSelf && (
+                            <Link
+                              href={connectHref}
+                              className="rounded-xl bg-white px-4 py-2 text-xs font-extrabold uppercase tracking-wider text-black hover:bg-neutral-200 transition"
+                            >
+                              Pull Up
+                            </Link>
+                          )}
+                        </div>
+                      </div>
+                    )
+                  })}
+                </div>
+              )}
+            </section>
+
+            {/* HAVE AN EVENT IN MIND? */}
+            <section className="rounded-2xl border border-neutral-800 bg-neutral-950 p-6 space-y-4">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div>
+                  <h3 className="text-sm font-extrabold uppercase tracking-wider text-white">
+                    HAVE AN EVENT IN MIND?
+                  </h3>
+                  <p className="text-xs text-neutral-400 mt-1">
+                    Drop the event or spot and find someone ready to go with you.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowRequestForm((prev) => !prev)
+                    setRequestSent(false)
+                    setPostError(null)
+                  }}
+                  className="shrink-0 rounded-xl bg-white px-5 py-3 text-xs font-extrabold uppercase tracking-wider text-black hover:bg-neutral-200 transition cursor-pointer"
+                >
+                  Find someone to go with
+                </button>
+              </div>
+
+              {showRequestForm && (
+                <form onSubmit={handleQuickSubmit} className="space-y-3 pt-3 border-t border-neutral-900">
+                  <input
+                    type="text"
+                    required
+                    value={requestTitle}
+                    onChange={(e) => setRequestTitle(e.target.value)}
+                    placeholder="Event name (e.g. Live Show at Tabernacle)"
+                    className="w-full rounded-xl border border-neutral-800 bg-black px-4 py-3 text-sm text-white placeholder-neutral-500 focus:border-white focus:outline-none"
+                  />
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <select
+                      value={requestCategory}
+                      onChange={(e) => setRequestCategory(e.target.value)}
+                      className="rounded-xl border border-neutral-800 bg-black px-4 py-3 text-sm text-white focus:border-white focus:outline-none"
+                    >
+                      {GO_CATEGORIES.map((cat) => (
+                        <option key={cat} value={cat}>
+                          {cat}
+                        </option>
+                      ))}
+                    </select>
+                    <input
+                      type="text"
+                      value={requestDate}
+                      onChange={(e) => setRequestDate(e.target.value)}
+                      placeholder="When (e.g. Friday, Dec 18 · 9 PM)"
+                      className="rounded-xl border border-neutral-800 bg-black px-4 py-3 text-sm text-white placeholder-neutral-500 focus:border-white focus:outline-none"
+                    />
+                  </div>
+                  {postError && <p className="text-xs text-rose-400">{postError}</p>}
+                  <div className="flex items-center justify-between gap-4">
+                    {requestSent ? (
+                      <span className="text-xs text-emerald-400">
+                        Live in Happening Near You! Select a companion above to connect.
+                      </span>
+                    ) : (
+                      <span className="text-xs text-neutral-500">
+                        {userId ? 'Posts live to Atlanta dispatch' : 'Log in required to post'}
+                      </span>
+                    )}
+                    <button
+                      type="submit"
+                      disabled={posting}
+                      className="rounded-xl bg-white px-4 py-2 text-xs font-extrabold uppercase tracking-wider text-black disabled:opacity-50"
+                    >
+                      {posting ? 'Posting...' : 'Post Event'}
+                    </button>
+                  </div>
+                </form>
+              )}
+            </section>
+          </div>
+        )}
+
+        {/* MODE 2: DO SOMETHING */}
+        {mode === 'do' && (
+          <div className="space-y-10">
+            <section className="space-y-5">
+              <div>
+                <h1 className="text-2xl font-black tracking-tight uppercase">DO SOMETHING</h1>
+                <p className="text-sm text-neutral-400 mt-1">
+                  What are you trying to make happen?
+                </p>
+              </div>
+
+              <input
+                type="text"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="Search for a person, skill or activity..."
+                className="w-full rounded-xl border border-neutral-800 bg-neutral-950 px-4 py-3.5 text-sm text-white placeholder-neutral-500 focus:border-white focus:outline-none"
+              />
+
+              <div className="space-y-2.5">
+                <p className="text-[11px] font-bold uppercase tracking-widest text-neutral-500">
+                  FIND SOMEONE FOR
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  {DO_CATEGORIES.map((cat) => {
+                    const active = doCategory === cat.id
+                    return (
+                      <button
+                        key={cat.id}
+                        type="button"
+                        onClick={() => setDoCategory(cat.id)}
+                        className={`rounded-full px-4 py-2 text-xs font-semibold border transition cursor-pointer ${
+                          active
+                            ? 'bg-white text-black border-white'
+                            : 'bg-neutral-950 text-neutral-300 border-neutral-800 hover:border-neutral-600'
+                        }`}
+                      >
+                        {cat.label}
+                      </button>
+                    )
+                  })}
+                </div>
+              </div>
+            </section>
+
+            <hr className="border-neutral-900" />
+
+            {/* HAPPENING NEAR YOU (DO SOMETHING) */}
+            <section className="space-y-4">
+              <div className="flex items-center justify-between">
+                <h2 className="text-xs font-bold uppercase tracking-widest text-neutral-400">
+                  HAPPENING NEAR YOU
+                </h2>
+                <span className="text-xs text-neutral-500">{filteredDoEvents.length} active</span>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                {filteredDoEvents.map((evt) => {
+                  const isOwnPost = Boolean(userId && evt.creator_id === userId)
+                  const isSelected = !isOwnPost && selectedEvent?.id === evt.id
+                  return (
+                    <div
+                      key={evt.id}
+                      className={`rounded-2xl border p-5 flex flex-col justify-between gap-5 transition ${
+                        isSelected
+                          ? 'border-white bg-neutral-900'
+                          : isOwnPost
+                          ? 'border-neutral-700 bg-neutral-950/90'
+                          : 'border-neutral-800 bg-neutral-950'
+                      }`}
+                    >
+                      <div className="space-y-3">
+                        <div className="h-28 rounded-xl border border-neutral-800 bg-gradient-to-br from-neutral-900 via-neutral-950 to-black p-3 flex flex-col justify-between">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="rounded-full border border-neutral-700 bg-black/80 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-neutral-300">
+                              {evt.category}
+                            </span>
+                            {isOwnPost && (
+                              <span className="rounded-full bg-white px-2.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-black">
+                                YOUR POST
+                              </span>
+                            )}
+                          </div>
+                          <span className="text-[11px] font-semibold text-neutral-400">
+                            {evt.event_date}
+                          </span>
+                        </div>
+
+                        <div>
+                          <h3 className="text-base font-bold text-white leading-snug">
+                            {evt.title}
+                          </h3>
+                          <p className="text-xs text-neutral-400 mt-1">{evt.city}</p>
+                        </div>
+                      </div>
+
+                      <div className="space-y-3 border-t border-neutral-900 pt-3">
+                        <p className="text-xs font-semibold text-emerald-400">
+                          {isOwnPost
+                            ? 'Posted by you · Live in feed'
+                            : `${evt.looking_count} ${evt.looking_count === 1 ? 'person' : 'people'} collaborating`}
+                        </p>
+
+                        {isOwnPost ? (
+                          <div className="flex items-center gap-2">
+                            <span className="flex-1 rounded-xl border border-neutral-800 bg-neutral-900 py-2.5 text-center text-[11px] font-bold uppercase tracking-wider text-neutral-400 select-none">
+                              Your Request
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteOwnEvent(evt.id)}
+                              disabled={deletingId === evt.id}
+                              className="rounded-xl border border-neutral-800 px-3 py-2.5 text-[11px] font-bold uppercase tracking-wider text-neutral-400 hover:border-rose-800 hover:text-rose-400 transition cursor-pointer disabled:opacity-50"
+                            >
+                              {deletingId === evt.id ? '...' : 'Remove'}
+                            </button>
+                          </div>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => handleSelectEvent(evt)}
+                            className="w-full rounded-xl bg-white py-2.5 text-xs font-extrabold uppercase tracking-wider text-black hover:bg-neutral-200 transition cursor-pointer"
+                          >
+                            {isSelected ? 'Selected — View Talent ↓' : 'Find someone to pull up'}
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  )
+                })}
+              </div>
+            </section>
+
+            <hr className="border-neutral-900" />
+
+            {/* PEOPLE AVAILABLE */}
+            <section ref={peopleSectionRef} className="space-y-4 scroll-mt-24">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 className="text-xs font-bold uppercase tracking-widest text-neutral-400">
+                  {selectedEvent
+                    ? `PEOPLE FOR: ${selectedEvent.title.toUpperCase()}`
+                    : 'PEOPLE AVAILABLE'}
+                </h2>
+                <div className="flex items-center gap-3">
+                  {selectedEvent && (
+                    <button
+                      type="button"
+                      onClick={() => setSelectedEvent(null)}
+                      className="text-xs font-semibold text-neutral-400 hover:text-white underline cursor-pointer"
+                    >
+                      Clear selection
+                    </button>
+                  )}
+                  <span className="text-xs text-neutral-500">
+                    {filteredProfiles.length} available
+                  </span>
+                </div>
+              </div>
+
+              {loading ? (
+                <div className="space-y-3">
+                  {[1, 2, 3].map((n) => (
+                    <div
+                      key={n}
+                      className="h-28 rounded-2xl border border-neutral-900 bg-neutral-950 animate-pulse"
+                    />
+                  ))}
+                </div>
+              ) : filteredProfiles.length === 0 ? (
+                <div className="rounded-2xl border border-neutral-800 bg-neutral-950 p-8 text-center space-y-3">
+                  <p className="text-sm font-bold text-white">No one matched that filter yet</p>
+                  <p className="text-xs text-neutral-400">
+                    Clear your filter or post a request below so talent can pull up to you.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setQuery('')
+                      setDoCategory('all')
+                      setSelectedEvent(null)
+                    }}
+                    className="rounded-xl bg-white px-5 py-2.5 text-xs font-extrabold uppercase tracking-wider text-black cursor-pointer"
+                  >
+                    Show All Available People
+                  </button>
+                </div>
+              ) : (
+                <div className="space-y-4">
+                  {filteredProfiles.map((person) => {
+                    const isSelf = Boolean(userId && person.id === userId)
+                    const displayName = person.full_name || person.username || 'PULL UP Talent'
+                    const initial = displayName.charAt(0).toUpperCase()
+                    const rate = Number(person.hourly_rate || 0)
+                    const connectHref = buildConnectHref(person)
+                    const profileHref = person.username ? `/u/${person.username}` : connectHref
+
+                    return (
+                      <div
+                        key={person.id}
+                        className="rounded-2xl border border-neutral-800 bg-neutral-950 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-5 hover:border-neutral-700 transition"
+                      >
+                        <div className="flex items-start gap-4 min-w-0">
+                          {person.avatar_url ? (
+                            <img
+                              src={person.avatar_url}
+                              alt={displayName}
+                              className="h-14 w-14 rounded-full object-cover border border-neutral-800 shrink-0"
+                            />
+                          ) : (
+                            <div className="h-14 w-14 rounded-full bg-neutral-900 border border-neutral-800 flex items-center justify-center text-base font-extrabold text-white shrink-0">
+                              {initial}
+                            </div>
+                          )}
+
+                          <div className="space-y-1.5 min-w-0">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className="text-base font-extrabold text-white">
+                                {displayName}
+                              </span>
+                              {person.username && (
+                                <span className="text-xs text-neutral-500">
+                                  @{person.username}
+                                </span>
+                              )}
+                              {isSelf && (
+                                <span className="rounded-full border border-neutral-700 px-2 py-0.5 text-[10px] font-bold uppercase text-neutral-300">
+                                  YOU
+                                </span>
+                              )}
+                              {person.category && (
+                                <span className="rounded-full border border-neutral-800 bg-black px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-neutral-300">
+                                  {person.category}
+                                </span>
+                              )}
+                              {person.stripe_account_id && (
+                                <span className="rounded-full border border-emerald-800 bg-emerald-950 px-2 py-0.5 text-[10px] font-bold uppercase text-emerald-300">
+                                  VERIFIED
+                                </span>
+                              )}
+                            </div>
+
+                            <p className="text-xs text-neutral-300 leading-relaxed">
+                              {person.bio || 'Available for sessions, events, and on-demand pull ups.'}
+                            </p>
+
+                            <div className="flex items-center gap-3 text-xs text-neutral-400 pt-0.5">
+                              <span>{person.city || 'Atlanta, GA'}</span>
+                              <span>·</span>
+                              <span className="font-bold text-white">
+                                {rate > 0 ? `$${rate}/hr` : 'Open to Pull Up'}
+                              </span>
+                            </div>
+                          </div>
+                        </div>
+
+                        <div className="flex sm:flex-col items-center sm:items-end gap-2 shrink-0">
+                          <Link
+                            href={isSelf ? '/dashboard/profile' : profileHref}
+                            className="w-full sm:w-auto text-center rounded-xl border border-neutral-700 px-4 py-2.5 text-xs font-bold uppercase tracking-wider text-white hover:border-white transition"
+                          >
+                            {isSelf ? 'Edit Profile' : 'View Profile'}
+                          </Link>
+                          {!isSelf && (
+                            <Link
+                              href={connectHref}
+                              className="w-full sm:w-auto text-center rounded-xl bg-white px-4 py-2.5 text-xs font-extrabold uppercase tracking-wider text-black hover:bg-neutral-200 transition"
+                            >
+                              Pull Up
+                            </Link>
+                          )}
+                        </div>
+                      </div>
+                    )
+                  })}
+                </div>
+              )}
+            </section>
+
+            {/* CAN'T FIND WHAT YOU NEED? */}
+            <section className="rounded-2xl border border-neutral-800 bg-neutral-950 p-6 space-y-4">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div>
+                  <h3 className="text-sm font-extrabold uppercase tracking-wider text-white">
+                    CAN'T FIND WHAT YOU NEED?
+                  </h3>
+                  <p className="text-xs text-neutral-400 mt-1">
+                    Describe what you need. We'll help you find someone.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowRequestForm((prev) => !prev)
+                    setRequestSent(false)
+                    setPostError(null)
+                  }}
+                  className="shrink-0 rounded-xl bg-white px-5 py-3 text-xs font-extrabold uppercase tracking-wider text-black hover:bg-neutral-200 transition cursor-pointer"
+                >
+                  POST A REQUEST
+                </button>
+              </div>
+
+              {showRequestForm && (
+                <form onSubmit={handleQuickSubmit} className="space-y-3 pt-3 border-t border-neutral-900">
+                  <input
+                    type="text"
+                    required
+                    value={requestTitle}
+                    onChange={(e) => setRequestTitle(e.target.value)}
+                    placeholder="What do you need? (e.g. Need a videographer for 2 hours in Midtown)"
+                    className="w-full rounded-xl border border-neutral-800 bg-black px-4 py-3 text-sm text-white placeholder-neutral-500 focus:border-white focus:outline-none"
+                  />
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <select
+                      value={requestCategory}
+                      onChange={(e) => setRequestCategory(e.target.value)}
+                      className="rounded-xl border border-neutral-800 bg-black px-4 py-3 text-sm text-white focus:border-white focus:outline-none"
+                    >
+                      {DO_CATEGORIES.filter((c) => c.id !== 'all').map((cat) => (
+                        <option key={cat.id} value={cat.label}>
+                          {cat.label}
+                        </option>
+                      ))}
+                    </select>
+                    <input
+                      type="text"
+                      value={requestDate}
+                      onChange={(e) => setRequestDate(e.target.value)}
+                      placeholder="When (e.g. Today · 5:00 PM)"
+                      className="rounded-xl border border-neutral-800 bg-black px-4 py-3 text-sm text-white placeholder-neutral-500 focus:border-white focus:outline-none"
+                    />
+                  </div>
+                  {postError && <p className="text-xs text-rose-400">{postError}</p>}
+                  <div className="flex items-center justify-between gap-4">
+                    {requestSent ? (
+                      <span className="text-xs text-emerald-400">
+                        Request posted live to Happening Near You!
+                      </span>
+                    ) : (
+                      <span className="text-xs text-neutral-500">
+                        {userId ? 'Direct dispatch to local talent' : 'Log in required to post'}
+                      </span>
+                    )}
+                    <button
+                      type="submit"
+                      disabled={posting}
+                      className="rounded-xl bg-white px-4 py-2 text-xs font-extrabold uppercase tracking-wider text-black disabled:opacity-50"
+                    >
+                      {posting ? 'Posting...' : 'Submit Request'}
+                    </button>
+                  </div>
+                </form>
+              )}
+            </section>
+          </div>
+        )}
+      </main>
+    </div>
+  )
+}
+
+export default function ExploreBoard({ basePath = '/' }: { basePath?: string }) {
+  return (
+    <Suspense
+      fallback={
+        <div className="min-h-screen bg-black text-white flex items-center justify-center text-xs uppercase tracking-widest text-neutral-500">
+          LOADING...
+        </div>
+      }
+    >
+      <ExploreBoardContent basePath={basePath} />
+    </Suspense>
+  )
+}
