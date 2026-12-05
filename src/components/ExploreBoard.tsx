@@ -428,6 +428,7 @@ function ExploreBoardContent({ basePath = '/' }: { basePath?: string }) {
             <hr className="border-neutral-900" />
 
             {/* HAPPENING NEAR YOU (GO SOMEWHERE) */}
+            {!selectedEvent && (
             <section className="space-y-4">
               <div className="flex items-center justify-between">
                 <h2 className="text-xs font-bold uppercase tracking-widest text-neutral-400">
@@ -439,7 +440,7 @@ function ExploreBoardContent({ basePath = '/' }: { basePath?: string }) {
               <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                 {filteredGoEvents.map((evt) => {
                   const isOwnPost = Boolean(userId && evt.creator_id === userId)
-                  const isSelected = !isOwnPost && selectedEvent?.id === evt.id
+                  const isSelected = false
                   return (
                     <div
                       key={evt.id}
@@ -512,36 +513,46 @@ function ExploreBoardContent({ basePath = '/' }: { basePath?: string }) {
                 })}
               </div>
             </section>
+            )}
 
-            <hr className="border-neutral-900" />
+            {!selectedEvent && <hr className="border-neutral-900" />}
 
             {/* FIND COMPANION -> VIEW PROFILES -> CONNECT */}
             <section ref={peopleSectionRef} className="space-y-4 scroll-mt-24">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <h2 className="text-xs font-bold uppercase tracking-widest text-neutral-400">
-                  {selectedEvent
-                    ? `COMPANIONS FOR: ${selectedEvent.title.toUpperCase()}`
-                    : 'PEOPLE LOOKING TO PULL UP'}
-                </h2>
-                {selectedEvent && (
+              {selectedEvent ? (
+                <div className="rounded-2xl border border-white/20 bg-neutral-950 p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                  <div className="space-y-1.5">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="rounded-full bg-white px-2.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-black">
+                        FOCUSED EVENT
+                      </span>
+                      <span className="rounded-full border border-neutral-700 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-neutral-300">
+                        {selectedEvent.category}
+                      </span>
+                      <span className="text-xs text-neutral-400">
+                        {selectedEvent.event_date} · {selectedEvent.city}
+                      </span>
+                    </div>
+                    <h2 className="text-xl font-black uppercase tracking-tight text-white">
+                      {selectedEvent.title}
+                    </h2>
+                    <p className="text-xs text-emerald-400 font-semibold">
+                      Finding companions for this specific event
+                    </p>
+                  </div>
                   <button
                     type="button"
                     onClick={() => setSelectedEvent(null)}
-                    className="text-xs font-semibold text-neutral-400 hover:text-white underline cursor-pointer"
+                    className="shrink-0 rounded-xl border border-neutral-700 px-4 py-2.5 text-xs font-bold uppercase tracking-wider text-white hover:border-white transition cursor-pointer"
                   >
-                    Clear event filter
+                    ← All Events
                   </button>
-                )}
-              </div>
-
-              {selectedEvent && (
-                <div className="rounded-xl border border-neutral-700 bg-neutral-900/80 px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs">
-                  <span className="text-neutral-200">
-                    Selected event: <strong className="text-white">{selectedEvent.title}</strong> ({selectedEvent.event_date})
-                  </span>
-                  <span className="text-emerald-400 font-semibold">
-                    Select a profile below to view & connect
-                  </span>
+                </div>
+              ) : (
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h2 className="text-xs font-bold uppercase tracking-widest text-neutral-400">
+                    PEOPLE LOOKING TO PULL UP
+                  </h2>
                 </div>
               )}
 
@@ -751,6 +762,7 @@ function ExploreBoardContent({ basePath = '/' }: { basePath?: string }) {
             <hr className="border-neutral-900" />
 
             {/* HAPPENING NEAR YOU (DO SOMETHING) */}
+            {!selectedEvent && (
             <section className="space-y-4">
               <div className="flex items-center justify-between">
                 <h2 className="text-xs font-bold uppercase tracking-widest text-neutral-400">
@@ -762,7 +774,7 @@ function ExploreBoardContent({ basePath = '/' }: { basePath?: string }) {
               <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                 {filteredDoEvents.map((evt) => {
                   const isOwnPost = Boolean(userId && evt.creator_id === userId)
-                  const isSelected = !isOwnPost && selectedEvent?.id === evt.id
+                  const isSelected = false
                   return (
                     <div
                       key={evt.id}
@@ -835,32 +847,51 @@ function ExploreBoardContent({ basePath = '/' }: { basePath?: string }) {
                 })}
               </div>
             </section>
+            )}
 
-            <hr className="border-neutral-900" />
+            {!selectedEvent && <hr className="border-neutral-900" />}
 
             {/* PEOPLE AVAILABLE */}
             <section ref={peopleSectionRef} className="space-y-4 scroll-mt-24">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <h2 className="text-xs font-bold uppercase tracking-widest text-neutral-400">
-                  {selectedEvent
-                    ? `PEOPLE FOR: ${selectedEvent.title.toUpperCase()}`
-                    : 'PEOPLE AVAILABLE'}
-                </h2>
-                <div className="flex items-center gap-3">
-                  {selectedEvent && (
-                    <button
-                      type="button"
-                      onClick={() => setSelectedEvent(null)}
-                      className="text-xs font-semibold text-neutral-400 hover:text-white underline cursor-pointer"
-                    >
-                      Clear selection
-                    </button>
-                  )}
+              {selectedEvent ? (
+                <div className="rounded-2xl border border-white/20 bg-neutral-950 p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                  <div className="space-y-1.5">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="rounded-full bg-white px-2.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-black">
+                        FOCUSED REQUEST
+                      </span>
+                      <span className="rounded-full border border-neutral-700 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-neutral-300">
+                        {selectedEvent.category}
+                      </span>
+                      <span className="text-xs text-neutral-400">
+                        {selectedEvent.event_date} · {selectedEvent.city}
+                      </span>
+                    </div>
+                    <h2 className="text-xl font-black uppercase tracking-tight text-white">
+                      {selectedEvent.title}
+                    </h2>
+                    <p className="text-xs text-emerald-400 font-semibold">
+                      Finding people to pull up for this specific item
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setSelectedEvent(null)}
+                    className="shrink-0 rounded-xl border border-neutral-700 px-4 py-2.5 text-xs font-bold uppercase tracking-wider text-white hover:border-white transition cursor-pointer"
+                  >
+                    ← All Active
+                  </button>
+                </div>
+              ) : (
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h2 className="text-xs font-bold uppercase tracking-widest text-neutral-400">
+                    PEOPLE AVAILABLE
+                  </h2>
                   <span className="text-xs text-neutral-500">
                     {filteredProfiles.length} available
                   </span>
                 </div>
-              </div>
+              )}
 
               {loading ? (
                 <div className="space-y-3">
