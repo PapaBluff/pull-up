@@ -16,10 +16,11 @@ function CreateBookingForm() {
   const supabase = useMemo(() => createClient(), [])
   const searchParams = useSearchParams()
   const preselectedCreatorId = searchParams.get('creatorId') || ''
+  const preselectedEventTitle = searchParams.get('eventTitle') || ''
 
   const [creators, setCreators] = useState<TalentOption[]>([])
   const [creatorId, setCreatorId] = useState(preselectedCreatorId)
-  const [venueName, setVenueName] = useState('')
+  const [venueName, setVenueName] = useState(preselectedEventTitle)
   const [eventAddress, setEventAddress] = useState('')
   const [venueLat, setVenueLat] = useState('')
   const [venueLng, setVenueLng] = useState('')
@@ -37,7 +38,6 @@ function CreateBookingForm() {
       let query = supabase
         .from('profiles')
         .select('id, full_name, username, hourly_rate')
-        .gt('hourly_rate', 0)
         .limit(50)
 
       if (user?.id) {
@@ -51,9 +51,7 @@ function CreateBookingForm() {
         const matched = data.find((c) => c.id === preselectedCreatorId)
         const activeCreator = matched || data[0]
         setCreatorId(activeCreator.id)
-        if (activeCreator.hourly_rate) {
-          setCreatorPayout(String(activeCreator.hourly_rate))
-        }
+        setCreatorPayout(String(Number(activeCreator.hourly_rate || 0)))
       }
     }
     loadTalent()

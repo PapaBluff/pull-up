@@ -178,13 +178,13 @@ export async function POST(request: Request) {
       ],
     }
 
-    if (creator.stripe_account_id) {
-      sessionParams.payment_intent_data = {
-        application_fee_amount: applicationFeeAmount,
-        transfer_data: {
-          destination: creator.stripe_account_id,
-        },
-      }
+    sessionParams.payment_intent_data = {
+      transfer_group: booking.id,
+      metadata: {
+        booking_id: booking.id,
+        creator_id: creator.id,
+        application_fee_amount: String(applicationFeeAmount),
+      },
     }
 
     const session = await stripe.checkout.sessions.create(sessionParams)
