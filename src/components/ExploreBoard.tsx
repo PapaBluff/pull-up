@@ -160,6 +160,7 @@ function ExploreBoardContent({ basePath = '/' }: { basePath?: string }) {
   function handleSelectEvent(evt: DispatchEvent) {
     if (userId && evt.creator_id === userId) return
     setSelectedEvent(evt)
+    setDoCategory("all")
     requestAnimationFrame(() => {
       peopleSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
     })
