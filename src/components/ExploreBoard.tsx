@@ -76,6 +76,8 @@ function ExploreBoardContent({ basePath = '/' }: { basePath?: string }) {
   const [events, setEvents] = useState<DispatchEvent[]>([])
   const [profiles, setProfiles] = useState<TalentProfile[]>([])
   const [userId, setUserId] = useState<string | null>(null)
+  const [joinedEventIds, setJoinedEventIds] = useState<string[]>([])
+  const [togglingEventId, setTogglingEventId] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
 
   const [showRequestForm, setShowRequestForm] = useState(false)
@@ -90,8 +92,19 @@ function ExploreBoardContent({ basePath = '/' }: { basePath?: string }) {
   useEffect(() => {
     let active = true
 
-    supabase.auth.getUser().then(({ data }) => {
-      if (active) setUserId(data.user?.id ?? null)
+    supabase.auth.getUser().then(async ({ data }) => {
+      if (!active) return
+      const uid = data.user?.id ?? null
+      setUserId(uid)
+      if (uid) {
+        const { data: respRows } = await supabase
+          .from("dispatch_event_responses")
+          .select("event_id")
+          .eq("user_id", uid)
+        if (active && respRows) {
+          setJoinedEventIds(respRows.map((r) => String(r.event_id)))
+        }
+      }
     })
 
     const {
@@ -155,6 +168,64 @@ function ExploreBoardContent({ basePath = '/' }: { basePath?: string }) {
     const params = new URLSearchParams(searchParams.toString())
     params.set('mode', nextMode)
     router.replace(`${basePath}?${params.toString()}`)
+  }
+
+
+  async function handleToggleInterest(evt: DispatchEvent) {
+    if (!userId) {
+      router.push(`/login?next=${encodeURIComponent(`${basePath}?mode=${evt.mode}`)}`)
+      return
+    }
+    if (evt.creator_id === userId || togglingEventId === evt.id) return
+
+    setTogglingEventId(evt.id)
+    const alreadyJoined = joinedEventIds.includes(evt.id)
+
+    if (alreadyJoined) {
+      const { error } = await supabase
+        .from("dispatch_event_responses")
+        .delete()
+        .eq("event_id", evt.id)
+        .eq("user_id", userId)
+
+      if (!error) {
+        setJoinedEventIds((prev) => prev.filter((id) => id !== evt.id))
+        setEvents((prev) =>
+          prev.map((item) =>
+            item.id === evt.id
+              ? { ...item, looking_count: Math.max(1, item.looking_count - 1) }
+              : item
+          )
+        )
+        if (selectedEvent?.id === evt.id) {
+          setSelectedEvent((prev) =>
+            prev ? { ...prev, looking_count: Math.max(1, prev.looking_count - 1) } : null
+          )
+        }
+      }
+    } else {
+      const { error } = await supabase
+        .from("dispatch_event_responses")
+        .insert({ event_id: evt.id, user_id: userId })
+
+      if (!error) {
+        setJoinedEventIds((prev) => [...prev, evt.id])
+        setEvents((prev) =>
+          prev.map((item) =>
+            item.id === evt.id
+              ? { ...item, looking_count: item.looking_count + 1 }
+              : item
+          )
+        )
+        if (selectedEvent?.id === evt.id) {
+          setSelectedEvent((prev) =>
+            prev ? { ...prev, looking_count: prev.looking_count + 1 } : null
+          )
+        }
+      }
+    }
+
+    setTogglingEventId(null)
   }
 
   function handleSelectEvent(evt: DispatchEvent) {
@@ -499,13 +570,27 @@ function ExploreBoardContent({ basePath = '/' }: { basePath?: string }) {
                             </button>
                           </div>
                         ) : (
-                          <button
-                            type="button"
-                            onClick={() => handleSelectEvent(evt)}
-                            className="w-full rounded-xl bg-white py-2.5 text-xs font-extrabold uppercase tracking-wider text-black hover:bg-neutral-200 transition cursor-pointer"
-                          >
-                            {isSelected ? 'Selected — View Companions ↓' : 'Find someone to go with'}
-                          </button>
+                          <div className="flex items-center gap-2">
+                            <button
+                              type="button"
+                              onClick={() => handleSelectEvent(evt)}
+                              className="flex-1 rounded-xl bg-white py-2.5 px-3 text-xs font-extrabold uppercase tracking-wider text-black hover:bg-neutral-200 transition cursor-pointer"
+                            >
+                              Find someone
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleToggleInterest(evt)}
+                              disabled={togglingEventId === evt.id}
+                              className={`rounded-xl border px-3 py-2.5 text-xs font-extrabold uppercase tracking-wider transition cursor-pointer disabled:opacity-50 ${
+                                joinedEventIds.includes(evt.id)
+                                  ? "border-emerald-500 bg-emerald-950/70 text-emerald-300"
+                                  : "border-neutral-700 text-white hover:border-white"
+                              }`}
+                            >
+                              {joinedEventIds.includes(evt.id) ? "✓ Down" : "I'm Down"}
+                            </button>
+                          </div>
                         )}
                       </div>
                     </div>
@@ -833,13 +918,27 @@ function ExploreBoardContent({ basePath = '/' }: { basePath?: string }) {
                             </button>
                           </div>
                         ) : (
-                          <button
-                            type="button"
-                            onClick={() => handleSelectEvent(evt)}
-                            className="w-full rounded-xl bg-white py-2.5 text-xs font-extrabold uppercase tracking-wider text-black hover:bg-neutral-200 transition cursor-pointer"
-                          >
-                            {isSelected ? 'Selected — View Talent ↓' : 'Find someone to pull up'}
-                          </button>
+                          <div className="flex items-center gap-2">
+                            <button
+                              type="button"
+                              onClick={() => handleSelectEvent(evt)}
+                              className="flex-1 rounded-xl bg-white py-2.5 px-3 text-xs font-extrabold uppercase tracking-wider text-black hover:bg-neutral-200 transition cursor-pointer"
+                            >
+                              Find someone
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleToggleInterest(evt)}
+                              disabled={togglingEventId === evt.id}
+                              className={`rounded-xl border px-3 py-2.5 text-xs font-extrabold uppercase tracking-wider transition cursor-pointer disabled:opacity-50 ${
+                                joinedEventIds.includes(evt.id)
+                                  ? "border-emerald-500 bg-emerald-950/70 text-emerald-300"
+                                  : "border-neutral-700 text-white hover:border-white"
+                              }`}
+                            >
+                              {joinedEventIds.includes(evt.id) ? "✓ Down" : "I'm Down"}
+                            </button>
+                          </div>
                         )}
                       </div>
                     </div>
