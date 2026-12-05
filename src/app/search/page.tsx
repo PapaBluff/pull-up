@@ -83,6 +83,7 @@ function ExploreContent() {
   const [requestCategory, setRequestCategory] = useState('Concerts')
   const [requestDate, setRequestDate] = useState('This Weekend')
   const [posting, setPosting] = useState(false)
+  const [deletingId, setDeletingId] = useState<string | null>(null)
   const [postError, setPostError] = useState<string | null>(null)
   const [requestSent, setRequestSent] = useState(false)
 
@@ -157,10 +158,31 @@ function ExploreContent() {
   }
 
   function handleSelectEvent(evt: DispatchEvent) {
+    if (userId && evt.creator_id === userId) return
     setSelectedEvent(evt)
     requestAnimationFrame(() => {
       peopleSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
     })
+  }
+
+  async function handleDeleteOwnEvent(evtId: string) {
+    if (!userId) return
+    setDeletingId(evtId)
+
+    const { error } = await supabase
+      .from('dispatch_events')
+      .delete()
+      .eq('id', evtId)
+      .eq('creator_id', userId)
+
+    if (!error) {
+      setEvents((prev) => prev.filter((item) => item.id !== evtId))
+      if (selectedEvent?.id === evtId) {
+        setSelectedEvent(null)
+      }
+    }
+
+    setDeletingId(null)
   }
 
   const filteredProfiles = useMemo(() => {
@@ -415,21 +437,31 @@ function ExploreContent() {
 
               <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                 {filteredGoEvents.map((evt) => {
-                  const isSelected = selectedEvent?.id === evt.id
+                  const isOwnPost = Boolean(userId && evt.creator_id === userId)
+                  const isSelected = !isOwnPost && selectedEvent?.id === evt.id
                   return (
                     <div
                       key={evt.id}
                       className={`rounded-2xl border p-5 flex flex-col justify-between gap-5 transition ${
                         isSelected
                           ? 'border-white bg-neutral-900'
+                          : isOwnPost
+                          ? 'border-neutral-700 bg-neutral-950/90'
                           : 'border-neutral-800 bg-neutral-950'
                       }`}
                     >
                       <div className="space-y-3">
                         <div className="h-28 rounded-xl border border-neutral-800 bg-gradient-to-br from-neutral-900 via-neutral-950 to-black p-3 flex flex-col justify-between">
-                          <span className="self-start rounded-full border border-neutral-700 bg-black/80 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-neutral-300">
-                            {evt.category}
-                          </span>
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="rounded-full border border-neutral-700 bg-black/80 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-neutral-300">
+                              {evt.category}
+                            </span>
+                            {isOwnPost && (
+                              <span className="rounded-full bg-white px-2.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-black">
+                                YOUR POST
+                              </span>
+                            )}
+                          </div>
                           <span className="text-[11px] font-semibold text-neutral-400">
                             {evt.event_date}
                           </span>
@@ -445,15 +477,34 @@ function ExploreContent() {
 
                       <div className="space-y-3 border-t border-neutral-900 pt-3">
                         <p className="text-xs font-semibold text-emerald-400">
-                          {evt.looking_count} {evt.looking_count === 1 ? 'person' : 'people'} looking to go
+                          {isOwnPost
+                            ? 'Hosted by you · Live in feed'
+                            : `${evt.looking_count} ${evt.looking_count === 1 ? 'person' : 'people'} looking to go`}
                         </p>
-                        <button
-                          type="button"
-                          onClick={() => handleSelectEvent(evt)}
-                          className="w-full rounded-xl bg-white py-2.5 text-xs font-extrabold uppercase tracking-wider text-black hover:bg-neutral-200 transition cursor-pointer"
-                        >
-                          {isSelected ? 'Selected — View Companions ↓' : 'Find someone to go with'}
-                        </button>
+
+                        {isOwnPost ? (
+                          <div className="flex items-center gap-2">
+                            <span className="flex-1 rounded-xl border border-neutral-800 bg-neutral-900 py-2.5 text-center text-[11px] font-bold uppercase tracking-wider text-neutral-400 select-none">
+                              Your Event
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteOwnEvent(evt.id)}
+                              disabled={deletingId === evt.id}
+                              className="rounded-xl border border-neutral-800 px-3 py-2.5 text-[11px] font-bold uppercase tracking-wider text-neutral-400 hover:border-rose-800 hover:text-rose-400 transition cursor-pointer disabled:opacity-50"
+                            >
+                              {deletingId === evt.id ? '...' : 'Remove'}
+                            </button>
+                          </div>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => handleSelectEvent(evt)}
+                            className="w-full rounded-xl bg-white py-2.5 text-xs font-extrabold uppercase tracking-wider text-black hover:bg-neutral-200 transition cursor-pointer"
+                          >
+                            {isSelected ? 'Selected — View Companions ↓' : 'Find someone to go with'}
+                          </button>
+                        )}
                       </div>
                     </div>
                   )
@@ -502,6 +553,7 @@ function ExploreContent() {
               ) : (
                 <div className="space-y-3">
                   {filteredProfiles.map((person) => {
+                    const isSelf = Boolean(userId && person.id === userId)
                     const displayName = person.full_name || person.username || 'PULL UP Member'
                     const initial = displayName.charAt(0).toUpperCase()
                     const connectHref = buildConnectHref(person)
@@ -534,6 +586,11 @@ function ExploreContent() {
                                   @{person.username}
                                 </span>
                               )}
+                              {isSelf && (
+                                <span className="rounded-full border border-neutral-700 px-2 py-0.5 text-[10px] font-bold uppercase text-neutral-300">
+                                  YOU
+                                </span>
+                              )}
                             </div>
                             <p className="text-xs text-neutral-300 mt-0.5 truncate">
                               {selectedEvent
@@ -545,17 +602,19 @@ function ExploreContent() {
 
                         <div className="flex items-center gap-2 shrink-0">
                           <Link
-                            href={profileHref}
+                            href={isSelf ? '/dashboard/profile' : profileHref}
                             className="rounded-xl border border-neutral-700 px-3.5 py-2 text-xs font-bold uppercase tracking-wider text-white hover:border-white transition"
                           >
-                            View Profile
+                            {isSelf ? 'Edit Profile' : 'View Profile'}
                           </Link>
-                          <Link
-                            href={connectHref}
-                            className="rounded-xl bg-white px-4 py-2 text-xs font-extrabold uppercase tracking-wider text-black hover:bg-neutral-200 transition"
-                          >
-                            Pull Up
-                          </Link>
+                          {!isSelf && (
+                            <Link
+                              href={connectHref}
+                              className="rounded-xl bg-white px-4 py-2 text-xs font-extrabold uppercase tracking-wider text-black hover:bg-neutral-200 transition"
+                            >
+                              Pull Up
+                            </Link>
+                          )}
                         </div>
                       </div>
                     )
@@ -701,21 +760,31 @@ function ExploreContent() {
 
               <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                 {filteredDoEvents.map((evt) => {
-                  const isSelected = selectedEvent?.id === evt.id
+                  const isOwnPost = Boolean(userId && evt.creator_id === userId)
+                  const isSelected = !isOwnPost && selectedEvent?.id === evt.id
                   return (
                     <div
                       key={evt.id}
                       className={`rounded-2xl border p-5 flex flex-col justify-between gap-5 transition ${
                         isSelected
                           ? 'border-white bg-neutral-900'
+                          : isOwnPost
+                          ? 'border-neutral-700 bg-neutral-950/90'
                           : 'border-neutral-800 bg-neutral-950'
                       }`}
                     >
                       <div className="space-y-3">
                         <div className="h-28 rounded-xl border border-neutral-800 bg-gradient-to-br from-neutral-900 via-neutral-950 to-black p-3 flex flex-col justify-between">
-                          <span className="self-start rounded-full border border-neutral-700 bg-black/80 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-neutral-300">
-                            {evt.category}
-                          </span>
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="rounded-full border border-neutral-700 bg-black/80 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-neutral-300">
+                              {evt.category}
+                            </span>
+                            {isOwnPost && (
+                              <span className="rounded-full bg-white px-2.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-black">
+                                YOUR POST
+                              </span>
+                            )}
+                          </div>
                           <span className="text-[11px] font-semibold text-neutral-400">
                             {evt.event_date}
                           </span>
@@ -731,15 +800,34 @@ function ExploreContent() {
 
                       <div className="space-y-3 border-t border-neutral-900 pt-3">
                         <p className="text-xs font-semibold text-emerald-400">
-                          {evt.looking_count} {evt.looking_count === 1 ? 'person' : 'people'} collaborating
+                          {isOwnPost
+                            ? 'Posted by you · Live in feed'
+                            : `${evt.looking_count} ${evt.looking_count === 1 ? 'person' : 'people'} collaborating`}
                         </p>
-                        <button
-                          type="button"
-                          onClick={() => handleSelectEvent(evt)}
-                          className="w-full rounded-xl bg-white py-2.5 text-xs font-extrabold uppercase tracking-wider text-black hover:bg-neutral-200 transition cursor-pointer"
-                        >
-                          {isSelected ? 'Selected — View Talent ↓' : 'Find someone to pull up'}
-                        </button>
+
+                        {isOwnPost ? (
+                          <div className="flex items-center gap-2">
+                            <span className="flex-1 rounded-xl border border-neutral-800 bg-neutral-900 py-2.5 text-center text-[11px] font-bold uppercase tracking-wider text-neutral-400 select-none">
+                              Your Request
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteOwnEvent(evt.id)}
+                              disabled={deletingId === evt.id}
+                              className="rounded-xl border border-neutral-800 px-3 py-2.5 text-[11px] font-bold uppercase tracking-wider text-neutral-400 hover:border-rose-800 hover:text-rose-400 transition cursor-pointer disabled:opacity-50"
+                            >
+                              {deletingId === evt.id ? '...' : 'Remove'}
+                            </button>
+                          </div>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => handleSelectEvent(evt)}
+                            className="w-full rounded-xl bg-white py-2.5 text-xs font-extrabold uppercase tracking-wider text-black hover:bg-neutral-200 transition cursor-pointer"
+                          >
+                            {isSelected ? 'Selected — View Talent ↓' : 'Find someone to pull up'}
+                          </button>
+                        )}
                       </div>
                     </div>
                   )
@@ -803,6 +891,7 @@ function ExploreContent() {
               ) : (
                 <div className="space-y-4">
                   {filteredProfiles.map((person) => {
+                    const isSelf = Boolean(userId && person.id === userId)
                     const displayName = person.full_name || person.username || 'PULL UP Talent'
                     const initial = displayName.charAt(0).toUpperCase()
                     const rate = Number(person.hourly_rate || 0)
@@ -837,6 +926,11 @@ function ExploreContent() {
                                   @{person.username}
                                 </span>
                               )}
+                              {isSelf && (
+                                <span className="rounded-full border border-neutral-700 px-2 py-0.5 text-[10px] font-bold uppercase text-neutral-300">
+                                  YOU
+                                </span>
+                              )}
                               {person.category && (
                                 <span className="rounded-full border border-neutral-800 bg-black px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-neutral-300">
                                   {person.category}
@@ -865,17 +959,19 @@ function ExploreContent() {
 
                         <div className="flex sm:flex-col items-center sm:items-end gap-2 shrink-0">
                           <Link
-                            href={profileHref}
+                            href={isSelf ? '/dashboard/profile' : profileHref}
                             className="w-full sm:w-auto text-center rounded-xl border border-neutral-700 px-4 py-2.5 text-xs font-bold uppercase tracking-wider text-white hover:border-white transition"
                           >
-                            View Profile
+                            {isSelf ? 'Edit Profile' : 'View Profile'}
                           </Link>
-                          <Link
-                            href={connectHref}
-                            className="w-full sm:w-auto text-center rounded-xl bg-white px-4 py-2.5 text-xs font-extrabold uppercase tracking-wider text-black hover:bg-neutral-200 transition"
-                          >
-                            Pull Up
-                          </Link>
+                          {!isSelf && (
+                            <Link
+                              href={connectHref}
+                              className="w-full sm:w-auto text-center rounded-xl bg-white px-4 py-2.5 text-xs font-extrabold uppercase tracking-wider text-black hover:bg-neutral-200 transition"
+                            >
+                              Pull Up
+                            </Link>
+                          )}
                         </div>
                       </div>
                     )
