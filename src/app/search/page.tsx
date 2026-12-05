@@ -30,72 +30,16 @@ const DO_CATEGORIES = [
   { id: 'social', label: 'Collaboration' },
 ]
 
-type FeaturedEvent = {
+type DispatchEvent = {
   id: string
+  creator_id?: string | null
   mode: 'go' | 'do'
   title: string
   category: string
-  date: string
+  event_date: string
   city: string
-  lookingCount: number
+  looking_count: number
 }
-
-const FEATURED_EVENTS: FeaturedEvent[] = [
-  {
-    id: 'evt-1',
-    mode: 'go',
-    title: 'Late Night Live Session & Listening Party',
-    category: 'Concerts',
-    date: 'Friday, December 12',
-    city: 'Atlanta, GA',
-    lookingCount: 12,
-  },
-  {
-    id: 'evt-2',
-    mode: 'go',
-    title: 'Underground Stand-Up Showcase',
-    category: 'Comedy',
-    date: 'Saturday, December 13',
-    city: 'Atlanta, GA',
-    lookingCount: 8,
-  },
-  {
-    id: 'evt-3',
-    mode: 'go',
-    title: 'Founders & Creators Supper Club',
-    category: 'Networking',
-    date: 'Sunday, December 14',
-    city: 'Atlanta, GA',
-    lookingCount: 15,
-  },
-  {
-    id: 'do-1',
-    mode: 'do',
-    title: 'Midtown Streetwear Lookbook Shoot',
-    category: 'Photography',
-    date: 'Tomorrow · 2:00 PM',
-    city: 'Atlanta, GA',
-    lookingCount: 4,
-  },
-  {
-    id: 'do-2',
-    mode: 'do',
-    title: 'Podcast & Studio Content Day',
-    category: 'Content Creation',
-    date: 'Saturday, December 13',
-    city: 'Atlanta, GA',
-    lookingCount: 6,
-  },
-  {
-    id: 'do-3',
-    mode: 'do',
-    title: 'Pop-Up Launch Setup & Run-of-Show',
-    category: 'Business',
-    date: 'Sunday, December 14',
-    city: 'Atlanta, GA',
-    lookingCount: 5,
-  },
-]
 
 type TalentProfile = {
   id: string
@@ -127,27 +71,32 @@ function ExploreContent() {
   const [query, setQuery] = useState(searchParams.get('q') || '')
   const [goCategory, setGoCategory] = useState<string>('All')
   const [doCategory, setDoCategory] = useState<string>(searchParams.get('category') || 'all')
-  const [selectedEvent, setSelectedEvent] = useState<FeaturedEvent | null>(null)
+  const [selectedEvent, setSelectedEvent] = useState<DispatchEvent | null>(null)
 
+  const [events, setEvents] = useState<DispatchEvent[]>([])
   const [profiles, setProfiles] = useState<TalentProfile[]>([])
-  const [isAuthenticated, setIsAuthenticated] = useState(false)
+  const [userId, setUserId] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
 
   const [showRequestForm, setShowRequestForm] = useState(false)
-  const [requestText, setRequestText] = useState('')
+  const [requestTitle, setRequestTitle] = useState('')
+  const [requestCategory, setRequestCategory] = useState('Concerts')
+  const [requestDate, setRequestDate] = useState('This Weekend')
+  const [posting, setPosting] = useState(false)
+  const [postError, setPostError] = useState<string | null>(null)
   const [requestSent, setRequestSent] = useState(false)
 
   useEffect(() => {
     let active = true
 
     supabase.auth.getUser().then(({ data }) => {
-      if (active) setIsAuthenticated(Boolean(data.user))
+      if (active) setUserId(data.user?.id ?? null)
     })
 
     const {
       data: { subscription },
     } = supabase.auth.onAuthStateChange((_event, session) => {
-      if (active) setIsAuthenticated(Boolean(session?.user))
+      if (active) setUserId(session?.user?.id ?? null)
     })
 
     return () => {
@@ -159,26 +108,36 @@ function ExploreContent() {
   useEffect(() => {
     let active = true
 
-    async function loadProfiles() {
+    async function loadData() {
       setLoading(true)
 
-      const { data, error } = await supabase
-        .from('profiles')
-        .select('id, username, full_name, bio, city, avatar_url, hourly_rate, stripe_account_id, category, created_at')
-        .order('created_at', { ascending: false })
-        .limit(40)
+      const [eventsRes, profilesRes] = await Promise.all([
+        supabase
+          .from('dispatch_events')
+          .select('id, creator_id, mode, title, category, event_date, city, looking_count')
+          .order('created_at', { ascending: false })
+          .limit(30),
+        supabase
+          .from('profiles')
+          .select('id, username, full_name, bio, city, avatar_url, hourly_rate, stripe_account_id, category, created_at')
+          .order('created_at', { ascending: false })
+          .limit(40),
+      ])
 
       if (!active) return
 
-      if (!error && data) {
-        setProfiles(data as TalentProfile[])
-      } else {
-        setProfiles([])
+      if (!eventsRes.error && eventsRes.data) {
+        setEvents(eventsRes.data as DispatchEvent[])
       }
+
+      if (!profilesRes.error && profilesRes.data) {
+        setProfiles(profilesRes.data as TalentProfile[])
+      }
+
       setLoading(false)
     }
 
-    loadProfiles()
+    loadData()
 
     return () => {
       active = false
@@ -190,12 +149,14 @@ function ExploreContent() {
     setSelectedEvent(null)
     setShowRequestForm(false)
     setRequestSent(false)
+    setPostError(null)
+    setRequestCategory(nextMode === 'go' ? 'Concerts' : 'Content Creation')
     const params = new URLSearchParams(searchParams.toString())
     params.set('mode', nextMode)
     router.replace(`/search?${params.toString()}`)
   }
 
-  function handleSelectEvent(evt: FeaturedEvent) {
+  function handleSelectEvent(evt: DispatchEvent) {
     setSelectedEvent(evt)
     requestAnimationFrame(() => {
       peopleSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
@@ -230,7 +191,7 @@ function ExploreContent() {
   }, [profiles, query, mode, doCategory])
 
   const filteredGoEvents = useMemo(() => {
-    return FEATURED_EVENTS.filter((evt) => {
+    return events.filter((evt) => {
       if (evt.mode !== 'go') return false
       const q = query.trim().toLowerCase()
       const matchesQuery =
@@ -241,10 +202,10 @@ function ExploreContent() {
       const matchesCat = goCategory === 'All' || evt.category === goCategory
       return matchesQuery && matchesCat
     })
-  }, [query, goCategory])
+  }, [events, query, goCategory])
 
   const filteredDoEvents = useMemo(() => {
-    return FEATURED_EVENTS.filter((evt) => {
+    return events.filter((evt) => {
       if (evt.mode !== 'do') return false
       const q = query.trim().toLowerCase()
       const matchesQuery =
@@ -258,23 +219,54 @@ function ExploreContent() {
         doCategory === 'all' || evt.category.toLowerCase().includes(activeDoLabel)
       return matchesQuery && matchesCat
     })
-  }, [query, doCategory])
+  }, [events, query, doCategory])
 
-  function handleQuickSubmit(e: React.FormEvent) {
+  async function handleQuickSubmit(e: React.FormEvent) {
     e.preventDefault()
-    if (!requestText.trim()) return
-    setRequestSent(true)
-    setRequestText('')
+    if (!requestTitle.trim() || !mode) return
+
+    if (!userId) {
+      router.push(`/login?next=${encodeURIComponent(`/search?mode=${mode}`)}`)
+      return
+    }
+
+    setPosting(true)
+    setPostError(null)
+
+    const { data, error } = await supabase
+      .from('dispatch_events')
+      .insert({
+        creator_id: userId,
+        mode,
+        title: requestTitle.trim(),
+        category: requestCategory,
+        event_date: requestDate.trim() || 'This Weekend',
+        city: 'Atlanta, GA',
+        looking_count: 1,
+      })
+      .select('id, creator_id, mode, title, category, event_date, city, looking_count')
+      .single()
+
+    if (error) {
+      setPostError(error.message)
+    } else if (data) {
+      setEvents((prev) => [data as DispatchEvent, ...prev])
+      setSelectedEvent(data as DispatchEvent)
+      setRequestSent(true)
+      setRequestTitle('')
+    }
+
+    setPosting(false)
   }
 
   function buildConnectHref(person: TalentProfile) {
     const params = new URLSearchParams({ creatorId: person.id })
     if (selectedEvent) {
       params.set('eventTitle', selectedEvent.title)
-      params.set('eventDate', selectedEvent.date)
+      params.set('eventDate', selectedEvent.event_date)
     }
     const targetBookingUrl = `/dashboard/book?${params.toString()}`
-    return isAuthenticated
+    return userId
       ? targetBookingUrl
       : `/login?next=${encodeURIComponent(targetBookingUrl)}`
   }
@@ -439,7 +431,7 @@ function ExploreContent() {
                             {evt.category}
                           </span>
                           <span className="text-[11px] font-semibold text-neutral-400">
-                            {evt.date}
+                            {evt.event_date}
                           </span>
                         </div>
 
@@ -453,7 +445,7 @@ function ExploreContent() {
 
                       <div className="space-y-3 border-t border-neutral-900 pt-3">
                         <p className="text-xs font-semibold text-emerald-400">
-                          {evt.lookingCount} people looking to go
+                          {evt.looking_count} {evt.looking_count === 1 ? 'person' : 'people'} looking to go
                         </p>
                         <button
                           type="button"
@@ -493,7 +485,7 @@ function ExploreContent() {
               {selectedEvent && (
                 <div className="rounded-xl border border-neutral-700 bg-neutral-900/80 px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs">
                   <span className="text-neutral-200">
-                    Selected event: <strong className="text-white">{selectedEvent.title}</strong> ({selectedEvent.date})
+                    Selected event: <strong className="text-white">{selectedEvent.title}</strong> ({selectedEvent.event_date})
                   </span>
                   <span className="text-emerald-400 font-semibold">
                     Select a profile below to view & connect
@@ -588,6 +580,7 @@ function ExploreContent() {
                   onClick={() => {
                     setShowRequestForm((prev) => !prev)
                     setRequestSent(false)
+                    setPostError(null)
                   }}
                   className="shrink-0 rounded-xl bg-white px-5 py-3 text-xs font-extrabold uppercase tracking-wider text-black hover:bg-neutral-200 transition cursor-pointer"
                 >
@@ -596,27 +589,52 @@ function ExploreContent() {
               </div>
 
               {showRequestForm && (
-                <form onSubmit={handleQuickSubmit} className="space-y-3 pt-2 border-t border-neutral-900">
+                <form onSubmit={handleQuickSubmit} className="space-y-3 pt-3 border-t border-neutral-900">
                   <input
                     type="text"
-                    value={requestText}
-                    onChange={(e) => setRequestText(e.target.value)}
-                    placeholder="e.g. Going to the concert at Tabernacle Friday at 9 PM..."
+                    required
+                    value={requestTitle}
+                    onChange={(e) => setRequestTitle(e.target.value)}
+                    placeholder="Event name (e.g. Live Show at Tabernacle)"
                     className="w-full rounded-xl border border-neutral-800 bg-black px-4 py-3 text-sm text-white placeholder-neutral-500 focus:border-white focus:outline-none"
                   />
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <select
+                      value={requestCategory}
+                      onChange={(e) => setRequestCategory(e.target.value)}
+                      className="rounded-xl border border-neutral-800 bg-black px-4 py-3 text-sm text-white focus:border-white focus:outline-none"
+                    >
+                      {GO_CATEGORIES.map((cat) => (
+                        <option key={cat} value={cat}>
+                          {cat}
+                        </option>
+                      ))}
+                    </select>
+                    <input
+                      type="text"
+                      value={requestDate}
+                      onChange={(e) => setRequestDate(e.target.value)}
+                      placeholder="When (e.g. Friday, Dec 18 · 9 PM)"
+                      className="rounded-xl border border-neutral-800 bg-black px-4 py-3 text-sm text-white placeholder-neutral-500 focus:border-white focus:outline-none"
+                    />
+                  </div>
+                  {postError && <p className="text-xs text-rose-400">{postError}</p>}
                   <div className="flex items-center justify-between gap-4">
                     {requestSent ? (
                       <span className="text-xs text-emerald-400">
-                        Posted to Atlanta dispatch. Members can now reply to pull up.
+                        Live in Happening Near You! Select a companion above to connect.
                       </span>
                     ) : (
-                      <span className="text-xs text-neutral-500">Visible to verified Atlanta members</span>
+                      <span className="text-xs text-neutral-500">
+                        {userId ? 'Posts live to Atlanta dispatch' : 'Log in required to post'}
+                      </span>
                     )}
                     <button
                       type="submit"
-                      className="rounded-xl bg-white px-4 py-2 text-xs font-extrabold uppercase tracking-wider text-black"
+                      disabled={posting}
+                      className="rounded-xl bg-white px-4 py-2 text-xs font-extrabold uppercase tracking-wider text-black disabled:opacity-50"
                     >
-                      Post Event
+                      {posting ? 'Posting...' : 'Post Event'}
                     </button>
                   </div>
                 </form>
@@ -699,7 +717,7 @@ function ExploreContent() {
                             {evt.category}
                           </span>
                           <span className="text-[11px] font-semibold text-neutral-400">
-                            {evt.date}
+                            {evt.event_date}
                           </span>
                         </div>
 
@@ -713,7 +731,7 @@ function ExploreContent() {
 
                       <div className="space-y-3 border-t border-neutral-900 pt-3">
                         <p className="text-xs font-semibold text-emerald-400">
-                          {evt.lookingCount} people collaborating
+                          {evt.looking_count} {evt.looking_count === 1 ? 'person' : 'people'} collaborating
                         </p>
                         <button
                           type="button"
@@ -882,6 +900,7 @@ function ExploreContent() {
                   onClick={() => {
                     setShowRequestForm((prev) => !prev)
                     setRequestSent(false)
+                    setPostError(null)
                   }}
                   className="shrink-0 rounded-xl bg-white px-5 py-3 text-xs font-extrabold uppercase tracking-wider text-black hover:bg-neutral-200 transition cursor-pointer"
                 >
@@ -890,27 +909,52 @@ function ExploreContent() {
               </div>
 
               {showRequestForm && (
-                <form onSubmit={handleQuickSubmit} className="space-y-3 pt-2 border-t border-neutral-900">
-                  <textarea
-                    rows={2}
-                    value={requestText}
-                    onChange={(e) => setRequestText(e.target.value)}
-                    placeholder="Describe what you need, where in Atlanta, and when..."
+                <form onSubmit={handleQuickSubmit} className="space-y-3 pt-3 border-t border-neutral-900">
+                  <input
+                    type="text"
+                    required
+                    value={requestTitle}
+                    onChange={(e) => setRequestTitle(e.target.value)}
+                    placeholder="What do you need? (e.g. Need a videographer for 2 hours in Midtown)"
                     className="w-full rounded-xl border border-neutral-800 bg-black px-4 py-3 text-sm text-white placeholder-neutral-500 focus:border-white focus:outline-none"
                   />
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <select
+                      value={requestCategory}
+                      onChange={(e) => setRequestCategory(e.target.value)}
+                      className="rounded-xl border border-neutral-800 bg-black px-4 py-3 text-sm text-white focus:border-white focus:outline-none"
+                    >
+                      {DO_CATEGORIES.filter((c) => c.id !== 'all').map((cat) => (
+                        <option key={cat.id} value={cat.label}>
+                          {cat.label}
+                        </option>
+                      ))}
+                    </select>
+                    <input
+                      type="text"
+                      value={requestDate}
+                      onChange={(e) => setRequestDate(e.target.value)}
+                      placeholder="When (e.g. Today · 5:00 PM)"
+                      className="rounded-xl border border-neutral-800 bg-black px-4 py-3 text-sm text-white placeholder-neutral-500 focus:border-white focus:outline-none"
+                    />
+                  </div>
+                  {postError && <p className="text-xs text-rose-400">{postError}</p>}
                   <div className="flex items-center justify-between gap-4">
                     {requestSent ? (
                       <span className="text-xs text-emerald-400">
-                        Request submitted. Available talent in Atlanta will be notified.
+                        Request posted live to Happening Near You!
                       </span>
                     ) : (
-                      <span className="text-xs text-neutral-500">Direct dispatch to local talent</span>
+                      <span className="text-xs text-neutral-500">
+                        {userId ? 'Direct dispatch to local talent' : 'Log in required to post'}
+                      </span>
                     )}
                     <button
                       type="submit"
-                      className="rounded-xl bg-white px-4 py-2 text-xs font-extrabold uppercase tracking-wider text-black"
+                      disabled={posting}
+                      className="rounded-xl bg-white px-4 py-2 text-xs font-extrabold uppercase tracking-wider text-black disabled:opacity-50"
                     >
-                      Submit Request
+                      {posting ? 'Posting...' : 'Submit Request'}
                     </button>
                   </div>
                 </form>
