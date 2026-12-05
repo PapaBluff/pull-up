@@ -222,11 +222,14 @@ export default function ProfileSettingsPage() {
                 onChange={(e) => setCategory(e.target.value)}
                 className="mt-2 w-full rounded-xl border border-neutral-800 bg-neutral-950 px-4 py-3 text-sm text-white focus:border-white focus:outline-none"
               >
-                <option value="creators">Creators & Photography</option>
-                <option value="home-help">Home Help</option>
-                <option value="social">Social</option>
-                <option value="learning">Learning</option>
-                <option value="experiences">Experiences</option>
+                <option value="photography">Photography & Video</option>
+                <option value="dj">DJ & Music</option>
+                <option value="creative">Creative & Content</option>
+                <option value="business">Business & Events</option>
+                <option value="errands">Errands & Setup</option>
+                <option value="hangout">Hangout & Social</option>
+                <option value="nightlife">Nightlife & Concerts</option>
+                <option value="sports">Sports & Fitness</option>
               </select>
             </div>
           </div>

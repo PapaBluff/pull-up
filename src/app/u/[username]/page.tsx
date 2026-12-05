@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import { useParams } from 'next/navigation'
+import { useParams, useSearchParams } from 'next/navigation'
 import Link from 'next/link'
 import { createClient } from '@/lib/supabase/client'
 import CreatorReviewsSection from '@/components/CreatorReviewsSection'
@@ -18,6 +18,7 @@ type ProfileTab = 'about' | 'services' | 'reviews' | 'photos'
 
 export default function CreatorStorefrontPage() {
   const params = useParams<{ username: string }>()
+  const searchParams = useSearchParams()
   const rawUsername = params?.username || ''
   const cleanUsername = decodeURIComponent(rawUsername).replace(/^@/, '')
 
@@ -100,14 +101,20 @@ export default function CreatorStorefrontPage() {
 
   const displayName = (creator.full_name || creator.username || 'PULL UP Member').toUpperCase()
   const firstName = (creator.full_name || creator.username || 'MEMBER').split(' ')[0].toUpperCase()
-  const baseRate = creator.hourly_rate ?? 150
+  const baseRate = Number(creator.hourly_rate || 0)
+  const isOpenRate = baseRate <= 0
   const quoteText =
     creator.tagline ||
     creator.bio ||
     'Available for in-person appearances, sessions, and custom bookings.'
-  const completedCount = creator.completed_count ?? 34
+  const completedCount = Number(creator.completed_count || 0)
   const isOwner = Boolean(currentUserId && currentUserId === creator.id)
-  const targetBookingUrl = `/dashboard/book?creatorId=${creator.id}`
+  const eventTitle = searchParams.get('eventTitle') || ''
+  const eventDate = searchParams.get('eventDate') || ''
+  const bookingParams = new URLSearchParams({ creatorId: creator.id })
+  if (eventTitle) bookingParams.set('eventTitle', eventTitle)
+  if (eventDate) bookingParams.set('eventDate', eventDate)
+  const targetBookingUrl = `/dashboard/book?${bookingParams.toString()}`
   const requestToBookHref = isAuthenticated
     ? targetBookingUrl
     : `/login?next=${encodeURIComponent(targetBookingUrl)}`
@@ -115,10 +122,15 @@ export default function CreatorStorefrontPage() {
   const services =
     Array.isArray(creator.services) && creator.services.length > 0
       ? creator.services
+      : isOpenRate
+      ? [
+          { title: 'Companion Pull Up (Event / Hangout)', price: 0 },
+          { title: 'Custom Request / Collaboration', price: 0 },
+        ]
       : [
-          { title: 'Standard Session', price: baseRate },
-          { title: 'Event / Group Booking', price: Math.round(baseRate * 1.75) },
-          { title: 'Custom Experience', price: Math.max(50, Math.round(baseRate * 0.75)) },
+          { title: 'Standard Session (1 Hr)', price: baseRate },
+          { title: 'Event / Group Booking (2 Hrs)', price: Math.round(baseRate * 1.75) },
+          { title: 'Quick Appearance', price: Math.max(25, Math.round(baseRate * 0.75)) },
         ]
 
   const photos =
@@ -148,20 +160,41 @@ export default function CreatorStorefrontPage() {
               <p className="text-xs font-bold uppercase tracking-widest text-neutral-400">
                 Storefront & Dispatch
               </p>
-              <h1 className="mt-1 text-2xl sm:text-3xl font-black tracking-tight">
-                {displayName}
-              </h1>
-              {creator.stripe_account_id && (
-                <p className="text-xs font-bold uppercase tracking-wider text-emerald-400 mt-1">
-                  Identity Verified
-                </p>
-              )}
+              <div className="mt-1 flex flex-wrap items-center justify-between gap-2">
+                <h1 className="text-2xl sm:text-3xl font-black tracking-tight">
+                  {displayName}
+                </h1>
+                <span className="rounded-full border border-neutral-700 bg-black px-3 py-1 text-xs font-extrabold uppercase tracking-wider text-white">
+                  {isOpenRate ? 'Open Rate · Companion' : `${baseRate}/hr`}
+                </span>
+              </div>
+              <div className="mt-2 flex flex-wrap items-center gap-2 text-xs">
+                {creator.city && (
+                  <span className="rounded-full border border-neutral-800 px-2.5 py-0.5 text-neutral-300">
+                    {creator.city}
+                  </span>
+                )}
+                {creator.category && (
+                  <span className="rounded-full border border-neutral-800 px-2.5 py-0.5 uppercase text-neutral-300">
+                    {creator.category}
+                  </span>
+                )}
+                {creator.stripe_account_id && (
+                  <span className="rounded-full border border-emerald-800 bg-emerald-950/60 px-2.5 py-0.5 font-bold uppercase tracking-wider text-emerald-400">
+                    ✓ Payouts Verified
+                  </span>
+                )}
+              </div>
             </div>
 
             <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs font-semibold text-neutral-300">
-              <span>★ 4.9 (28 reviews)</span>
-              <span>·</span>
-              <span>{completedCount} completed Pull Ups</span>
+              <span>{completedCount > 0 ? `${completedCount} completed Pull Ups` : 'Active on PULL UP'}</span>
+              {eventTitle && (
+                <>
+                  <span>·</span>
+                  <span className="text-emerald-400">Booking for: {eventTitle}</span>
+                </>
+              )}
             </div>
 
             <blockquote className="text-sm italic text-neutral-200 leading-relaxed">
@@ -169,18 +202,27 @@ export default function CreatorStorefrontPage() {
             </blockquote>
 
             <div className="pt-2 flex flex-wrap items-center gap-3">
-              <Link
-                href={requestToBookHref}
-                className="inline-block rounded-xl bg-white px-7 py-3.5 text-xs font-extrabold uppercase tracking-wider text-black hover:bg-neutral-200 transition"
-              >
-                REQUEST TO BOOK
-              </Link>
-              {isOwner && (
+              {isOwner ? (
+                <>
+                  <Link
+                    href="/dashboard/profile"
+                    className="inline-block rounded-xl bg-white px-6 py-3.5 text-xs font-extrabold uppercase tracking-wider text-black hover:bg-neutral-200 transition"
+                  >
+                    EDIT PROFILE & RATE
+                  </Link>
+                  <Link
+                    href="/dashboard"
+                    className="inline-block rounded-xl border border-neutral-700 px-5 py-3.5 text-xs font-bold uppercase tracking-wider text-white hover:border-white transition"
+                  >
+                    Open Hub & Bookings
+                  </Link>
+                </>
+              ) : (
                 <Link
-                  href="/dashboard"
-                  className="inline-block rounded-xl border border-neutral-700 px-5 py-3.5 text-xs font-bold uppercase tracking-wider text-white hover:border-white transition"
+                  href={requestToBookHref}
+                  className="inline-block rounded-xl bg-white px-7 py-3.5 text-xs font-extrabold uppercase tracking-wider text-black hover:bg-neutral-200 transition"
                 >
-                  Open Hub & Bookings
+                  {isOpenRate ? 'PULL UP / CONNECT' : `REQUEST TO BOOK (${baseRate}/HR)`}
                 </Link>
               )}
             </div>
@@ -239,7 +281,7 @@ export default function CreatorStorefrontPage() {
                   className="flex items-center justify-between px-5 py-4 text-sm"
                 >
                   <span className="font-semibold text-white">{service.title}</span>
-                  <span className="font-bold text-neutral-200">From ${service.price}</span>
+                  <span className="font-bold text-neutral-200">{service.price > 0 ? `From ${service.price}` : 'Open / Free'}</span>
                 </div>
               ))}
             </div>
