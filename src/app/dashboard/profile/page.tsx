@@ -160,14 +160,22 @@ export default function ProfileSettingsPage() {
               Use one profile to book talent anytime—and set an hourly rate whenever you want to accept gigs yourself.
             </p>
           </div>
-          {username && (
+          <div className="flex items-center gap-2 shrink-0">
             <Link
-              href={`/u/${username}`}
-              className="shrink-0 rounded-lg border border-neutral-800 px-3 py-2 text-xs font-semibold uppercase tracking-wider text-neutral-300 hover:border-white hover:text-white transition"
+              href="/dashboard"
+              className="rounded-lg border border-neutral-800 px-3 py-2 text-xs font-semibold text-neutral-300 hover:border-white hover:text-white transition"
             >
-              Public Storefront →
+              Bookings
             </Link>
-          )}
+            {username && (
+              <Link
+                href={`/u/${username}`}
+                className="rounded-lg border border-neutral-700 px-3 py-2 text-xs font-semibold text-white hover:border-white transition"
+              >
+                ← Back to storefront
+              </Link>
+            )}
+          </div>
         </div>
 
         <form onSubmit={handleSaveProfile} className="space-y-5">

@@ -2,8 +2,8 @@
 
 import { useEffect, useState } from 'react'
 import { useParams, useSearchParams } from 'next/navigation'
-import Link from 'next/link'
 import { createClient } from '@/lib/supabase/client'
+import Link from 'next/link'
 import CreatorReviewsSection from '@/components/CreatorReviewsSection'
 import ProfileCard, { SharedProfileData } from '@/components/ProfileCard'
 
@@ -25,6 +25,11 @@ export default function CreatorStorefrontPage() {
   const [creator, setCreator] = useState<CreatorProfile | null>(null)
   const [currentUserId, setCurrentUserId] = useState<string | null>(null)
   const [activeTab, setActiveTab] = useState<ProfileTab>('about')
+  const [customServices, setCustomServices] = useState<Array<{ title: string; price: number }>>([])
+  const [newServiceTitle, setNewServiceTitle] = useState('')
+  const [newServicePrice, setNewServicePrice] = useState('0')
+  const [savingServices, setSavingServices] = useState(false)
+  const [serviceNotice, setServiceNotice] = useState<string | null>(null)
   const [isAuthenticated, setIsAuthenticated] = useState(false)
   const [loading, setLoading] = useState(true)
 
@@ -66,7 +71,11 @@ export default function CreatorStorefrontPage() {
         .maybeSingle()
 
       if (data) {
-        setCreator(data as CreatorProfile)
+        const typed = data as CreatorProfile
+        setCreator(typed)
+        if (Array.isArray(typed.services)) {
+          setCustomServices(typed.services)
+        }
       }
       setLoading(false)
     }
@@ -120,6 +129,22 @@ export default function CreatorStorefrontPage() {
     : `/login?next=${encodeURIComponent(targetBookingUrl)}`
 
   const services =
+    customServices.length > 0
+      ? customServices
+      : Array.isArray(creator.services) && creator.services.length > 0
+      ? creator.services
+      : isOpenRate
+      ? [
+          { title: 'Companion Pull Up (Event / Hangout)', price: 0 },
+          { title: 'Custom Request / Collaboration', price: 0 },
+        ]
+      : [
+          { title: 'Standard Session (1 Hr)', price: baseRate },
+          { title: 'Event / Group Booking (2 Hrs)', price: Math.round(baseRate * 1.75) },
+          { title: 'Quick Appearance', price: Math.max(25, Math.round(baseRate * 0.75)) },
+        ]
+
+  const _unusedServicesBlock =
     Array.isArray(creator.services) && creator.services.length > 0
       ? creator.services
       : isOpenRate
@@ -132,6 +157,43 @@ export default function CreatorStorefrontPage() {
           { title: 'Event / Group Booking (2 Hrs)', price: Math.round(baseRate * 1.75) },
           { title: 'Quick Appearance', price: Math.max(25, Math.round(baseRate * 0.75)) },
         ]
+
+
+  async function persistServices(nextList: Array<{ title: string; price: number }>) {
+    if (!creator || !isOwner) return
+    setSavingServices(true)
+    setServiceNotice(null)
+    const supabase = createClient()
+    const { error } = await supabase
+      .from('profiles')
+      .update({ services: nextList })
+      .eq('id', creator.id)
+
+    if (!error) {
+      setCustomServices(nextList)
+      setCreator((prev) => (prev ? { ...prev, services: nextList } : prev))
+      setServiceNotice('Services updated.')
+    } else {
+      setServiceNotice(error.message)
+    }
+    setSavingServices(false)
+  }
+
+  async function handleAddService(e: React.FormEvent) {
+    e.preventDefault()
+    const cleanTitle = newServiceTitle.trim()
+    if (!cleanTitle) return
+    const cleanPrice = Math.max(0, Number(newServicePrice) || 0)
+    const nextList = [...services, { title: cleanTitle, price: cleanPrice }]
+    setNewServiceTitle('')
+    setNewServicePrice('0')
+    await persistServices(nextList)
+  }
+
+  async function handleDeleteService(indexToRemove: number) {
+    const nextList = services.filter((_, idx) => idx !== indexToRemove)
+    await persistServices(nextList)
+  }
 
   const photos =
     Array.isArray(creator.gallery_urls) && creator.gallery_urls.length > 0
@@ -197,9 +259,9 @@ export default function CreatorStorefrontPage() {
               )}
             </div>
 
-            <blockquote className="text-sm italic text-neutral-200 leading-relaxed">
-              “{quoteText}”
-            </blockquote>
+            <p className="text-sm text-neutral-200 leading-relaxed">
+              {quoteText}
+            </p>
 
             <div className="pt-2 flex flex-wrap items-center gap-3">
               {isOwner ? (
@@ -229,7 +291,7 @@ export default function CreatorStorefrontPage() {
           </div>
         </section>
 
-        <div className="flex items-center gap-6 border-b border-neutral-900 text-xs font-extrabold uppercase tracking-wider">
+        <div className="flex items-center gap-6 border-b border-neutral-900 text-xs font-semibold">
           {(
             [
               { id: 'about', label: 'ABOUT' },
@@ -258,8 +320,8 @@ export default function CreatorStorefrontPage() {
 
         {(activeTab === 'about' || activeTab === 'services' || activeTab === 'reviews') && (
           <section className="space-y-2 pb-8 border-b border-neutral-900">
-            <h2 className="text-xs font-extrabold uppercase tracking-[0.2em] text-neutral-400">
-              ABOUT {firstName}
+            <h2 className="text-xs font-semibold text-neutral-400">
+              About {creator.full_name || creator.username || 'member'}
             </h2>
             <p className="text-sm text-neutral-200 leading-relaxed max-w-2xl">
               {creator.bio ||
@@ -290,8 +352,8 @@ export default function CreatorStorefrontPage() {
 
         {activeTab === 'photos' && (
           <section className="space-y-4 pb-8 border-b border-neutral-900">
-            <h2 className="text-xs font-extrabold uppercase tracking-[0.2em] text-neutral-400">
-              PHOTOS
+            <h2 className="text-xs font-semibold text-neutral-400">
+              Photos
             </h2>
             {photos.length === 0 ? (
               <p className="text-sm text-neutral-400">No gallery photos uploaded yet.</p>
@@ -312,8 +374,8 @@ export default function CreatorStorefrontPage() {
 
         {(activeTab === 'about' || activeTab === 'reviews') && (
           <section className="space-y-4">
-            <h2 className="text-xs font-extrabold uppercase tracking-[0.2em] text-neutral-400">
-              REVIEWS
+            <h2 className="text-xs font-semibold text-neutral-400">
+              Reviews (verified pull ups only)
             </h2>
             <CreatorReviewsSection creatorId={creator.id} />
           </section>

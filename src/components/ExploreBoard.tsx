@@ -84,6 +84,20 @@ function ExploreBoardContent({ basePath = '/' }: { basePath?: string }) {
   const [requestTitle, setRequestTitle] = useState('')
   const [requestCategory, setRequestCategory] = useState('Concerts')
   const [requestDate, setRequestDate] = useState('This Weekend')
+  const [selectedCity, setSelectedCity] = useState<string>('All')
+  const METRO_CITIES = [
+    'All',
+    'Sandy Springs, GA',
+    'Stonecrest, GA',
+    'Decatur, GA',
+    'Midtown Atlanta, GA',
+    'Buckhead, GA',
+    'College Park, GA',
+    'East Point, GA',
+    'Marietta, GA',
+    'Alpharetta, GA',
+    'Augusta, GA',
+  ]
   const [posting, setPosting] = useState(false)
   const [deletingId, setDeletingId] = useState<string | null>(null)
   const [postError, setPostError] = useState<string | null>(null)
@@ -516,6 +530,40 @@ function ExploreBoardContent({ basePath = '/' }: { basePath?: string }) {
             <hr className="border-neutral-900" />
 
             {/* HAPPENING NEAR YOU (GO SOMEWHERE) */}
+            {joinedEventIds.length > 0 && (
+              <section className="rounded-2xl border border-emerald-900/60 bg-neutral-950 p-5 space-y-3">
+                <div className="flex items-center justify-between">
+                  <h2 className="text-xs font-semibold text-emerald-400">
+                    Your I'm Down list ({joinedEventIds.length})
+                  </h2>
+                </div>
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                  {events
+                    .filter((item) => joinedEventIds.includes(item.id))
+                    .map((joinedEvt) => (
+                      <div
+                        key={joinedEvt.id}
+                        className="rounded-xl border border-neutral-800 bg-black p-3.5 flex items-center justify-between gap-2"
+                      >
+                        <div className="min-w-0">
+                          <p className="text-sm font-semibold text-white truncate">{joinedEvt.title}</p>
+                          <p className="text-xs text-neutral-400">
+                            {joinedEvt.event_date || 'Date TBA'} · {joinedEvt.city}
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => handleToggleInterest(joinedEvt)}
+                          className="shrink-0 rounded-lg border border-neutral-800 px-2.5 py-1 text-xs text-neutral-400 hover:border-rose-800 hover:text-rose-400 transition cursor-pointer"
+                        >
+                          Leave
+                        </button>
+                      </div>
+                    ))}
+                </div>
+              </section>
+            )}
+
             {!selectedEvent && (
             <section className="space-y-4">
               <div className="flex items-center justify-between">
@@ -582,7 +630,7 @@ function ExploreBoardContent({ basePath = '/' }: { basePath?: string }) {
                             )}
                           </div>
                           <span className="text-[11px] font-semibold text-neutral-400">
-                            {evt.event_date}
+                            {evt.event_date || 'Date TBA'}
                           </span>
                         </div>
 
