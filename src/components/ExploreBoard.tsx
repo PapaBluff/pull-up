@@ -54,6 +54,43 @@ type TalentProfile = {
   created_at: string | null
 }
 
+const METRO_CITY_HUBS = [
+  { label: "Sandy Springs, GA", lat: 33.9304, lng: -84.3733 },
+  { label: "Stonecrest, GA", lat: 33.7009, lng: -84.1021 },
+  { label: "Decatur, GA", lat: 33.7748, lng: -84.2963 },
+  { label: "Buckhead, GA", lat: 33.8389, lng: -84.3799 },
+  { label: "Midtown Atlanta, GA", lat: 33.7838, lng: -84.3831 },
+  { label: "East Point, GA", lat: 33.6796, lng: -84.4394 },
+  { label: "College Park, GA", lat: 33.6534, lng: -84.4494 },
+  { label: "Marietta, GA", lat: 33.9526, lng: -84.5499 },
+  { label: "Alpharetta, GA", lat: 34.0754, lng: -84.2941 },
+  { label: "Augusta, GA", lat: 33.4735, lng: -82.0105 },
+]
+
+function resolveMetroCity(lat: number, lng: number): string {
+  const toRad = (deg: number) => (deg * Math.PI) / 180
+  let closestLabel = "All"
+  let shortestMiles = Infinity
+
+  for (const hub of METRO_CITY_HUBS) {
+    const dLat = toRad(hub.lat - lat)
+    const dLng = toRad(hub.lng - lng)
+    const a =
+      Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+      Math.cos(toRad(lat)) *
+        Math.cos(toRad(hub.lat)) *
+        Math.sin(dLng / 2) *
+        Math.sin(dLng / 2)
+    const miles = 3958.8 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a))
+    if (miles < shortestMiles) {
+      shortestMiles = miles
+      closestLabel = hub.label
+    }
+  }
+
+  return shortestMiles <= 25 ? closestLabel : "All"
+}
+
 function ExploreBoardContent({ basePath = '/' }: { basePath?: string }) {
   const searchParams = useSearchParams()
   const router = useRouter()
@@ -85,6 +122,9 @@ function ExploreBoardContent({ basePath = '/' }: { basePath?: string }) {
   const [requestCategory, setRequestCategory] = useState('Concerts')
   const [requestDate, setRequestDate] = useState('This Weekend')
   const [selectedCity, setSelectedCity] = useState<string>('All')
+  const [requestCity, setRequestCity] = useState<string>('Midtown Atlanta, GA')
+  const [detectingLocation, setDetectingLocation] = useState(false)
+  const [gpsNotice, setGpsNotice] = useState<string | null>(null)
   const METRO_CITIES = [
     'All',
     'Sandy Springs, GA',
@@ -242,6 +282,34 @@ function ExploreBoardContent({ basePath = '/' }: { basePath?: string }) {
     setTogglingEventId(null)
   }
 
+  
+  function handleDetectGpsCity() {
+    if (typeof window === "undefined" || !("geolocation" in navigator)) {
+      setGpsNotice("GPS unavailable on this browser.")
+      return
+    }
+    setDetectingLocation(true)
+    setGpsNotice(null)
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        const resolved = resolveMetroCity(pos.coords.latitude, pos.coords.longitude)
+        setSelectedCity(resolved)
+        if (resolved !== "All") {
+          setRequestCity(resolved)
+          setGpsNotice(`Located near ${resolved}`)
+        } else {
+          setGpsNotice("Outside metro hubs — showing all cities")
+        }
+        setDetectingLocation(false)
+      },
+      () => {
+        setGpsNotice("Location permission denied — pick a city below.")
+        setDetectingLocation(false)
+      },
+      { enableHighAccuracy: true, timeout: 8000 }
+    )
+  }
+
   function handleSelectEvent(evt: DispatchEvent) {
     if (userId && evt.creator_id === userId) return
     setSelectedEvent(evt)
@@ -294,7 +362,10 @@ function ExploreBoardContent({ basePath = '/' }: { basePath?: string }) {
         return matchesQuery && matchesCat
       }
 
-      return matchesQuery
+      const matchesCity =
+        selectedCity === "All" ||
+        (person.city || "").toLowerCase().includes(selectedCity.split(",")[0].toLowerCase())
+      return matchesQuery && matchesCity
     })
 
     if (!selectedEvent) return matched
@@ -313,7 +384,7 @@ function ExploreBoardContent({ basePath = '/' }: { basePath?: string }) {
           : 0
       return bMatch - aMatch
     })
-  }, [profiles, query, mode, doCategory, selectedEvent])
+  }, [profiles, query, mode, doCategory, selectedEvent, selectedCity])
 
   const filteredGoEvents = useMemo(() => {
     return events.filter((evt) => {
@@ -325,9 +396,12 @@ function ExploreBoardContent({ basePath = '/' }: { basePath?: string }) {
         evt.category.toLowerCase().includes(q) ||
         evt.city.toLowerCase().includes(q)
       const matchesCat = goCategory === 'All' || evt.category === goCategory
-      return matchesQuery && matchesCat
+      const matchesCity =
+        selectedCity === "All" ||
+        evt.city.toLowerCase().includes(selectedCity.split(",")[0].toLowerCase())
+      return matchesQuery && matchesCat && matchesCity
     })
-  }, [events, query, goCategory])
+  }, [events, query, goCategory, selectedCity])
 
   const filteredDoEvents = useMemo(() => {
     return events.filter((evt) => {
@@ -366,7 +440,7 @@ function ExploreBoardContent({ basePath = '/' }: { basePath?: string }) {
         title: requestTitle.trim(),
         category: requestCategory,
         event_date: requestDate.trim() || 'This Weekend',
-        city: 'Atlanta, GA',
+        city: requestCity,
         looking_count: 1,
       })
       .select('id, creator_id, mode, title, category, event_date, city, looking_count')
@@ -530,7 +604,50 @@ function ExploreBoardContent({ basePath = '/' }: { basePath?: string }) {
             <hr className="border-neutral-900" />
 
             {/* HAPPENING NEAR YOU (GO SOMEWHERE) */}
-            {joinedEventIds.length > 0 && (
+            
+          {/* METRO CITY & GPS BAR */}
+          <div className="rounded-2xl border border-neutral-800 bg-neutral-950 p-4 space-y-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-xs font-semibold text-neutral-400">
+                City filter: <strong className="text-white">{selectedCity}</strong>
+              </span>
+              <div className="flex items-center gap-2">
+                {gpsNotice && <span className="text-xs text-emerald-400">{gpsNotice}</span>}
+                <button
+                  type="button"
+                  onClick={handleDetectGpsCity}
+                  disabled={detectingLocation}
+                  className="rounded-lg border border-neutral-700 px-3 py-1.5 text-xs font-semibold text-white hover:border-white transition cursor-pointer disabled:opacity-50"
+                >
+                  {detectingLocation ? "Locating..." : "Use my GPS"}
+                </button>
+              </div>
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {["All", ...METRO_CITY_HUBS.map((h) => h.label)].map((cityLabel) => {
+                const active = selectedCity === cityLabel
+                return (
+                  <button
+                    key={cityLabel}
+                    type="button"
+                    onClick={() => {
+                      setSelectedCity(cityLabel)
+                      if (cityLabel !== "All") setRequestCity(cityLabel)
+                    }}
+                    className={`rounded-full px-3 py-1 text-xs font-semibold border transition cursor-pointer ${
+                      active
+                        ? "bg-white text-black border-white"
+                        : "bg-black text-neutral-300 border-neutral-800 hover:border-neutral-600"
+                    }`}
+                  >
+                    {cityLabel.replace(", GA", "")}
+                  </button>
+                )
+              })}
+            </div>
+          </div>
+
+          {joinedEventIds.length > 0 && (
               <section className="rounded-2xl border border-emerald-900/60 bg-neutral-950 p-5 space-y-3">
                 <div className="flex items-center justify-between">
                   <h2 className="text-xs font-semibold text-emerald-400">
