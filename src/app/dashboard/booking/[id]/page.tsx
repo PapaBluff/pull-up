@@ -5,6 +5,7 @@ import Link from 'next/link'
 import { useParams } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
 import { MapPin, ShieldCheck, Clock, KeyRound, DollarSign } from 'lucide-react'
+import PullUpChatThread from '@/components/PullUpChatThread'
 
 interface BookingDetail {
   id: string
@@ -37,6 +38,7 @@ export default function BookingControlPanelPage() {
   const bookingId = params?.id
   const supabase = useMemo(() => createClient(), [])
 
+  const [currentUserId, setCurrentUserId] = useState<string | null>(null)
   const [booking, setBooking] = useState<BookingDetail | null>(null)
   const [creator, setCreator] = useState<ProfileSummary | null>(null)
   const [buyer, setBuyer] = useState<ProfileSummary | null>(null)
@@ -50,6 +52,9 @@ export default function BookingControlPanelPage() {
     let active = true
 
     async function loadBooking() {
+      const { data: authData } = await supabase.auth.getUser()
+      if (active) setCurrentUserId(authData.user?.id ?? null)
+
       const { data, error } = await supabase
         .from('bookings')
         .select('*')
@@ -396,6 +401,29 @@ export default function BookingControlPanelPage() {
             </div>
           )}
         </div>
+
+        {/* Context-Anchored Live Coordination Chat */}
+        {currentUserId &&
+          booking.buyer_id &&
+          booking.creator_id &&
+          (currentUserId === booking.buyer_id || currentUserId === booking.creator_id) &&
+          booking.buyer_id !== booking.creator_id && (
+            <PullUpChatThread
+              currentUserId={currentUserId}
+              otherUserId={
+                currentUserId === booking.buyer_id ? booking.creator_id : booking.buyer_id
+              }
+              otherUserName={
+                currentUserId === booking.buyer_id ? creatorLabel : buyerLabel
+              }
+              bookingId={booking.id}
+              contextLabel={
+                booking.venue_name ||
+                booking.event_address ||
+                `Booking #${booking.id.slice(0, 8).toUpperCase()}`
+              }
+            />
+          )}
       </div>
     </main>
   )
