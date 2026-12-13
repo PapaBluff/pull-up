@@ -209,9 +209,14 @@ export default function DashboardPage() {
   return (
     <div className="min-h-screen bg-black text-white">
       <div className="mx-auto max-w-5xl px-6 pt-6 flex items-center justify-between gap-4">
-        <Link href="/" className="text-xs font-semibold text-neutral-400 hover:text-white transition">
-          ← Explore
-        </Link>
+        <div className="flex items-center gap-5">
+          <Link href="/" className="text-xs font-semibold text-neutral-400 hover:text-white transition">
+            ← Explore
+          </Link>
+          <Link href="/dashboard/messages" className="text-xs font-semibold text-emerald-400 hover:text-emerald-300 transition">
+            Messages
+          </Link>
+        </div>
         <Link href={profile?.username ? `/u/${profile.username}` : "/dashboard/profile"} className="rounded-lg border border-neutral-800 px-3.5 py-2 text-xs font-semibold text-white hover:border-white transition">
           ← Back to storefront
         </Link>

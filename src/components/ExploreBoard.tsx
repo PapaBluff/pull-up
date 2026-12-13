@@ -142,6 +142,7 @@ function ExploreBoardContent({ basePath = '/' }: { basePath?: string }) {
   const [deletingId, setDeletingId] = useState<string | null>(null)
   const [postError, setPostError] = useState<string | null>(null)
   const [requestSent, setRequestSent] = useState(false)
+  const [chatEvent, setChatEvent] = useState<DispatchEvent | null>(null)
 
   useEffect(() => {
     let active = true
@@ -801,6 +802,21 @@ function ExploreBoardContent({ basePath = '/' }: { basePath?: string }) {
                             >
                               {joinedEventIds.includes(evt.id) ? "✓ Down" : "I'm Down"}
                             </button>
+                            {evt.creator_id && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  if (!userId) {
+                                    router.push(`/login?next=${encodeURIComponent(`${basePath}?mode=${mode || 'go'}`)}`)
+                                    return
+                                  }
+                                  setChatEvent(evt)
+                                }}
+                                className="rounded-xl border border-neutral-700 px-3 py-2.5 text-xs font-bold uppercase tracking-wider text-neutral-200 hover:border-white transition cursor-pointer"
+                              >
+                                Message
+                              </button>
+                            )}
                           </div>
                         )}
                       </div>
@@ -1007,6 +1023,24 @@ function ExploreBoardContent({ basePath = '/' }: { basePath?: string }) {
                     >
                       {posting ? 'Posting...' : 'Post Event'}
                     </button>
+                  </div>
+                
+                  <div>
+                    <label className="block text-[11px] font-bold uppercase tracking-wider text-neutral-400">
+                      Metro City
+                    </label>
+                    <select
+                      aria-label="Event city"
+                      value={requestCity}
+                      onChange={(e) => setRequestCity(e.target.value)}
+                      className="mt-1.5 w-full rounded-xl border border-neutral-800 bg-black px-3.5 py-2.5 text-sm text-white focus:border-white focus:outline-none"
+                    >
+                      {METRO_CITY_HUBS.map((hub) => (
+                        <option key={hub.label} value={hub.label}>
+                          {hub.label}
+                        </option>
+                      ))}
+                    </select>
                   </div>
                 </form>
               )}
@@ -1435,20 +1469,35 @@ function ExploreBoardContent({ basePath = '/' }: { basePath?: string }) {
           </div>
         )}
       </main>
+    {chatEvent && userId && chatEvent.creator_id && chatEvent.creator_id !== userId && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4">
+            <div className="w-full max-w-lg rounded-3xl border border-neutral-800 bg-neutral-950 p-5 space-y-4">
+              <div className="flex items-center justify-between gap-3">
+                <div>
+                  <p className="text-[11px] font-bold uppercase tracking-widest text-neutral-400">
+                    Host Coordination
+                  </p>
+                  <h3 className="text-base font-black text-white">{chatEvent.title}</h3>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setChatEvent(null)}
+                  className="rounded-lg border border-neutral-700 px-3 py-1.5 text-xs font-bold uppercase text-white hover:border-white cursor-pointer"
+                >
+                  Close
+                </button>
+              </div>
+              <PullUpChatThread
+                currentUserId={userId}
+                otherUserId={chatEvent.creator_id}
+                otherUserName="Event Host"
+                eventId={chatEvent.id}
+                contextLabel={`${chatEvent.title} · ${chatEvent.city}`}
+              />
+            </div>
+          </div>
+        )}
+      </div>
     </div>
-  )
-}
-
-export default function ExploreBoard({ basePath = '/' }: { basePath?: string }) {
-  return (
-    <Suspense
-      fallback={
-        <div className="min-h-screen bg-black text-white flex items-center justify-center text-xs uppercase tracking-widest text-neutral-500">
-          LOADING...
-        </div>
-      }
-    >
-      <ExploreBoardContent basePath={basePath} />
-    </Suspense>
   )
 }
