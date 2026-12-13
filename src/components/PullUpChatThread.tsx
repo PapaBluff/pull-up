@@ -117,7 +117,8 @@ export default function PullUpChatThread({
         setError(msgErr.message)
       } else if (history) {
         setMessages(history as ChatMessage[])
-      }
+      
+      if (conversationId) { await markIncomingRead(conversationId) }}
 
       setLoading(false)
     }
@@ -128,6 +129,27 @@ export default function PullUpChatThread({
       active = false
     }
   }, [supabase, currentUserId, otherUserId, bookingId, eventId])
+
+  const markIncomingRead = async (convId: string) => {
+    const now = new Date().toISOString()
+    const { error } = await supabase
+      .from('messages')
+      .update({ read_at: now })
+      .eq('conversation_id', convId)
+      .neq('sender_id', currentUserId)
+      .is('read_at', null)
+
+    if (!error) {
+      setMessages((prev) =>
+        prev.map((m) =>
+          m.conversation_id === convId && m.sender_id !== currentUserId && !m.read_at
+            ? { ...m, read_at: now }
+            : m
+        )
+      )
+    }
+  }
+
 
   useEffect(() => {
     if (!conversationId) return
