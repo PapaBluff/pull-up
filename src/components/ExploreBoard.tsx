@@ -1503,5 +1503,15 @@ function ExploreBoardContent({ basePath = '/' }: { basePath?: string }) {
 }
 
 export default function ExploreBoard({ basePath = '/' }: { basePath?: string }) {
-  return <ExploreBoardContent basePath={basePath} />
+  return (
+    <Suspense
+      fallback={
+        <div className="min-h-screen bg-black text-white px-6 py-10">
+          <div className="mx-auto max-w-4xl h-48 rounded-2xl border border-neutral-900 bg-neutral-950 animate-pulse" />
+        </div>
+      }
+    >
+      <ExploreBoardContent basePath={basePath} />
+    </Suspense>
+  )
 }
