@@ -48,6 +48,7 @@ export default function DashboardPage() {
   const [userId, setUserId] = useState<string | null>(null)
   const [userEmail, setUserEmail] = useState<string | null>(null)
   const [profile, setProfile] = useState<FullUserProfile | null>(null)
+  const [unreadCount, setUnreadCount] = useState(0)
   const [bookings, setBookings] = useState<BookingRow[]>([])
   const [notifications, setNotifications] = useState<NotificationRow[]>([])
   const [loading, setLoading] = useState(true)
@@ -213,8 +214,13 @@ export default function DashboardPage() {
           <Link href="/" className="text-xs font-semibold text-neutral-400 hover:text-white transition">
             ← Explore
           </Link>
-          <Link href="/dashboard/messages" className="text-xs font-semibold text-emerald-400 hover:text-emerald-300 transition">
-            Messages
+          <Link href="/dashboard/messages" className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-400 hover:text-emerald-300 transition">
+            <span>Messages</span>
+            {unreadCount > 0 && (
+              <span className="rounded-full bg-emerald-400 px-1.5 py-0.5 text-[10px] font-black leading-none text-black">
+                {unreadCount > 99 ? '99+' : unreadCount}
+              </span>
+            )}
           </Link>
         </div>
         <Link href={profile?.username ? `/u/${profile.username}` : "/dashboard/profile"} className="rounded-lg border border-neutral-800 px-3.5 py-2 text-xs font-semibold text-white hover:border-white transition">

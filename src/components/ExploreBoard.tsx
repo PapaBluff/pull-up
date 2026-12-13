@@ -4,6 +4,7 @@ import { useState, useEffect, useMemo, useRef, Suspense } from 'react'
 import { useSearchParams, useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { createClient } from '@/lib/supabase/client'
+import PullUpChatThread from '@/components/PullUpChatThread'
 
 const GO_CATEGORIES = [
   'Concerts',
@@ -1469,7 +1470,7 @@ function ExploreBoardContent({ basePath = '/' }: { basePath?: string }) {
           </div>
         )}
       </main>
-    {chatEvent && userId && chatEvent.creator_id && chatEvent.creator_id !== userId && (
+        {chatEvent && userId && chatEvent.creator_id && chatEvent.creator_id !== userId && (
           <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4">
             <div className="w-full max-w-lg rounded-3xl border border-neutral-800 bg-neutral-950 p-5 space-y-4">
               <div className="flex items-center justify-between gap-3">
@@ -1498,6 +1499,9 @@ function ExploreBoardContent({ basePath = '/' }: { basePath?: string }) {
           </div>
         )}
       </div>
-    </div>
   )
+}
+
+export default function ExploreBoard({ basePath = '/' }: { basePath?: string }) {
+  return <ExploreBoardContent basePath={basePath} />
 }
