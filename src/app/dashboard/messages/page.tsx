@@ -14,6 +14,21 @@ interface ConversationRow {
   last_message_at: string
 }
 
+interface EventMeta {
+  id: string
+  title: string
+  city: string | null
+  creator_id: string | null
+  max_spots: number | null
+}
+
+interface EventRsvpRow {
+  id: string
+  event_id: string
+  guest_id: string
+  status: 'pending' | 'approved' | 'declined'
+}
+
 interface InboxThread {
   id: string
   otherUserId: string
@@ -31,6 +46,9 @@ export default function MessagesInboxPage() {
   const [currentUserId, setCurrentUserId] = useState<string | null>(null)
   const [threads, setThreads] = useState<InboxThread[]>([])
   const [selectedThreadId, setSelectedThreadId] = useState<string | null>(null)
+  const [eventMetaMap, setEventMetaMap] = useState<Record<string, EventMeta>>({})
+  const [eventRsvps, setEventRsvps] = useState<EventRsvpRow[]>([])
+  const [updatingRsvp, setUpdatingRsvp] = useState(false)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
 
@@ -78,7 +96,7 @@ export default function MessagesInboxPage() {
       const eventIds = Array.from(new Set(rows.map((c) => c.event_id).filter(Boolean))) as string[]
       const convIds = rows.map((c) => c.id)
 
-      const [profilesRes, bookingsRes, eventsRes, messagesRes] = await Promise.all([
+      const [profilesRes, bookingsRes, eventsRes, rsvpsRes, messagesRes] = await Promise.all([
         otherIds.length
           ? supabase.from('profiles').select('id, full_name, username').in('id', otherIds)
           : Promise.resolve({ data: [] }),
@@ -86,7 +104,16 @@ export default function MessagesInboxPage() {
           ? supabase.from('bookings').select('id, venue_name, event_address').in('id', bookingIds)
           : Promise.resolve({ data: [] }),
         eventIds.length
-          ? supabase.from('dispatch_events').select('id, title, city').in('id', eventIds)
+          ? supabase
+              .from('dispatch_events')
+              .select('id, title, city, creator_id, max_spots')
+              .in('id', eventIds)
+          : Promise.resolve({ data: [] }),
+        eventIds.length
+          ? supabase
+              .from('event_rsvps')
+              .select('id, event_id, guest_id, status')
+              .in('event_id', eventIds)
           : Promise.resolve({ data: [] }),
         supabase
           .from('messages')
@@ -104,9 +131,12 @@ export default function MessagesInboxPage() {
       const bookingMap = new Map(
         (bookingsRes.data || []).map((b: { id: string; venue_name: string | null; event_address: string | null }) => [b.id, b])
       )
-      const eventMap = new Map(
-        (eventsRes.data || []).map((e: { id: string; title: string; city: string | null }) => [e.id, e])
-      )
+      const nextEventMeta: Record<string, EventMeta> = {}
+      for (const e of (eventsRes.data || []) as EventMeta[]) {
+        nextEventMeta[e.id] = e
+      }
+      setEventMetaMap(nextEventMeta)
+      setEventRsvps((rsvpsRes.data || []) as EventRsvpRow[])
 
       const latestMsgMap = new Map<string, string>()
       for (const m of (messagesRes.data || []) as { conversation_id: string; body: string }[]) {
@@ -128,7 +158,7 @@ export default function MessagesInboxPage() {
             b?.event_address ||
             `Booking #${row.booking_id.slice(0, 8).toUpperCase()}`
         } else if (row.event_id) {
-          const ev = eventMap.get(row.event_id)
+          const ev = nextEventMeta[row.event_id]
           contextLabel = ev ? (ev.city ? `${ev.title} · ${ev.city}` : ev.title) : 'Event thread'
         }
 
@@ -157,6 +187,68 @@ export default function MessagesInboxPage() {
   }, [supabase])
 
   const selectedThread = threads.find((t) => t.id === selectedThreadId) || null
+  const activeEvent = selectedThread?.eventId ? eventMetaMap[selectedThread.eventId] : null
+  const isHostForThread = Boolean(activeEvent && currentUserId && activeEvent.creator_id === currentUserId)
+
+  const approvedForEvent = activeEvent
+    ? eventRsvps.filter((r) => r.event_id === activeEvent.id && r.status === 'approved').length
+    : 0
+  const guestRsvp =
+    activeEvent && selectedThread
+      ? eventRsvps.find(
+          (r) => r.event_id === activeEvent.id && r.guest_id === selectedThread.otherUserId
+        ) || null
+      : null
+
+  async function handleSetRsvpStatus(nextStatus: 'approved' | 'declined') {
+    if (!activeEvent || !selectedThread || updatingRsvp) return
+    setUpdatingRsvp(true)
+    setError(null)
+
+    if (guestRsvp) {
+      const { data, error: updErr } = await supabase
+        .from('event_rsvps')
+        .update({ status: nextStatus, updated_at: new Date().toISOString() })
+        .eq('id', guestRsvp.id)
+        .select('id, event_id, guest_id, status')
+        .single()
+
+      if (updErr) {
+        setError(updErr.message)
+      } else if (data) {
+        setEventRsvps((prev) => prev.map((r) => (r.id === data.id ? (data as EventRsvpRow) : r)))
+      }
+    } else {
+      const { data, error: insErr } = await supabase
+        .from('event_rsvps')
+        .insert({
+          event_id: activeEvent.id,
+          guest_id: selectedThread.otherUserId,
+          status: nextStatus,
+        })
+        .select('id, event_id, guest_id, status')
+        .single()
+
+      if (insErr) {
+        setError(insErr.message)
+      } else if (data) {
+        setEventRsvps((prev) => [...prev, data as EventRsvpRow])
+      }
+    }
+
+    if (nextStatus === 'approved') {
+      fetch('/api/rsvps/notify-approved', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          eventId: activeEvent.id,
+          guestId: selectedThread.otherUserId,
+        }),
+      }).catch(() => {})
+    }
+
+    setUpdatingRsvp(false)
+  }
 
   return (
     <main className="min-h-screen bg-black px-6 py-10 text-white">
@@ -254,19 +346,81 @@ export default function MessagesInboxPage() {
             <div className="space-y-3">
               {selectedThread && (
                 <>
-                  <div className="flex items-center justify-between px-1">
+                  <div className="flex flex-wrap items-center justify-between gap-2 px-1">
                     <span className="text-xs text-neutral-400">
                       Context: <strong className="text-white">{selectedThread.contextLabel}</strong>
                     </span>
-                    {selectedThread.bookingId && (
-                      <Link
-                        href={`/dashboard/booking/${selectedThread.bookingId}`}
-                        className="text-xs font-bold text-white underline underline-offset-4 hover:text-neutral-300"
-                      >
-                        Open booking →
-                      </Link>
-                    )}
+                    <div className="flex items-center gap-3">
+                      {selectedThread.eventId && (
+                        <Link
+                          href={`/e/${selectedThread.eventId}`}
+                          className="text-xs font-bold text-emerald-400 hover:text-emerald-300"
+                        >
+                          Share flyer →
+                        </Link>
+                      )}
+                      {selectedThread.bookingId && (
+                        <Link
+                          href={`/dashboard/booking/${selectedThread.bookingId}`}
+                          className="text-xs font-bold text-white underline underline-offset-4 hover:text-neutral-300"
+                        >
+                          Open booking →
+                        </Link>
+                      )}
+                    </div>
                   </div>
+
+                  {isHostForThread && activeEvent && (
+                    <div className="rounded-2xl border border-neutral-800 bg-neutral-950 px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+                      <div>
+                        <p className="text-xs font-bold text-white">
+                          Host Spot Control ·{' '}
+                          <span className="text-emerald-400">
+                            {activeEvent.max_spots
+                              ? `${approvedForEvent} / ${activeEvent.max_spots} spots filled`
+                              : `${approvedForEvent} approved`}
+                          </span>
+                        </p>
+                        <p className="text-[11px] text-neutral-400 mt-0.5">
+                          {guestRsvp?.status === 'approved'
+                            ? `${selectedThread.otherUserName} has a confirmed spot.`
+                            : guestRsvp?.status === 'declined'
+                            ? `${selectedThread.otherUserName} was declined.`
+                            : `Confirm ${selectedThread.otherUserName}'s spot for this pull up.`}
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => handleSetRsvpStatus('approved')}
+                          disabled={
+                            updatingRsvp ||
+                            guestRsvp?.status === 'approved' ||
+                            Boolean(
+                              activeEvent.max_spots && approvedForEvent >= activeEvent.max_spots
+                            )
+                          }
+                          className="rounded-xl bg-white px-3.5 py-2 text-[11px] font-extrabold uppercase tracking-wider text-black hover:bg-neutral-200 transition cursor-pointer disabled:opacity-40"
+                        >
+                          {guestRsvp?.status === 'approved'
+                            ? '✓ Spot Approved'
+                            : activeEvent.max_spots && approvedForEvent >= activeEvent.max_spots
+                            ? 'Event Full'
+                            : 'Approve Spot'}
+                        </button>
+                        {guestRsvp?.status !== 'declined' && (
+                          <button
+                            type="button"
+                            onClick={() => handleSetRsvpStatus('declined')}
+                            disabled={updatingRsvp}
+                            className="rounded-xl border border-neutral-800 px-3 py-2 text-[11px] font-bold uppercase tracking-wider text-neutral-400 hover:border-rose-800 hover:text-rose-400 transition cursor-pointer disabled:opacity-40"
+                          >
+                            Decline
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  )}
 
                   <PullUpChatThread
                     key={selectedThread.id}

@@ -40,6 +40,8 @@ type DispatchEvent = {
   event_date: string
   city: string
   looking_count: number
+  max_spots?: number | null
+  approved_count?: number
 }
 
 type TalentProfile = {
@@ -122,6 +124,7 @@ function ExploreBoardContent({ basePath = '/' }: { basePath?: string }) {
   const [requestTitle, setRequestTitle] = useState('')
   const [requestCategory, setRequestCategory] = useState('Concerts')
   const [requestDate, setRequestDate] = useState('This Weekend')
+  const [requestMaxSpots, setRequestMaxSpots] = useState('')
   const [selectedCity, setSelectedCity] = useState<string>('All')
   const [requestCity, setRequestCity] = useState<string>('Midtown Atlanta, GA')
   const [detectingLocation, setDetectingLocation] = useState(false)
@@ -184,7 +187,7 @@ function ExploreBoardContent({ basePath = '/' }: { basePath?: string }) {
       const [eventsRes, profilesRes] = await Promise.all([
         supabase
           .from('dispatch_events')
-          .select('id, creator_id, mode, title, category, event_date, city, looking_count')
+          .select('id, creator_id, mode, title, category, event_date, city, looking_count, max_spots')
           .order('created_at', { ascending: false })
           .limit(30),
         supabase
@@ -197,7 +200,36 @@ function ExploreBoardContent({ basePath = '/' }: { basePath?: string }) {
       if (!active) return
 
       if (!eventsRes.error && eventsRes.data) {
-        setEvents(eventsRes.data as DispatchEvent[])
+        const rawEvents = eventsRes.data as DispatchEvent[]
+        const eventIds = rawEvents.map((e) => e.id)
+        const approvedMap: Record<string, number> = {}
+        const userJoinedRsvps: string[] = []
+
+        if (eventIds.length > 0) {
+          const { data: rsvpRows } = await supabase
+            .from('event_rsvps')
+            .select('event_id, guest_id, status')
+            .in('event_id', eventIds)
+
+          for (const row of rsvpRows || []) {
+            if (row.status === 'approved') {
+              approvedMap[row.event_id] = (approvedMap[row.event_id] || 0) + 1
+            }
+            if (userId && row.guest_id === userId && row.status !== 'declined') {
+              userJoinedRsvps.push(row.event_id)
+            }
+          }
+        }
+
+        setEvents(
+          rawEvents.map((e) => ({
+            ...e,
+            approved_count: approvedMap[e.id] || 0,
+          }))
+        )
+        if (userJoinedRsvps.length > 0) {
+          setJoinedEventIds((prev) => Array.from(new Set([...prev, ...userJoinedRsvps])))
+        }
       }
 
       if (!profilesRes.error && profilesRes.data) {
@@ -237,7 +269,23 @@ function ExploreBoardContent({ basePath = '/' }: { basePath?: string }) {
     setTogglingEventId(evt.id)
     const alreadyJoined = joinedEventIds.includes(evt.id)
 
+    const isFull =
+      typeof evt.max_spots === "number" &&
+      evt.max_spots > 0 &&
+      (evt.approved_count ?? 0) >= evt.max_spots
+
+    if (!alreadyJoined && isFull) {
+      setTogglingEventId(null)
+      return
+    }
+
     if (alreadyJoined) {
+      await supabase
+        .from("event_rsvps")
+        .delete()
+        .eq("event_id", evt.id)
+        .eq("guest_id", userId)
+
       const { error } = await supabase
         .from("dispatch_event_responses")
         .delete()
@@ -260,6 +308,18 @@ function ExploreBoardContent({ basePath = '/' }: { basePath?: string }) {
         }
       }
     } else {
+      await supabase
+        .from("event_rsvps")
+        .upsert(
+          {
+            event_id: evt.id,
+            guest_id: userId,
+            status: "pending",
+            updated_at: new Date().toISOString(),
+          },
+          { onConflict: "event_id,guest_id" }
+        )
+
       const { error } = await supabase
         .from("dispatch_event_responses")
         .insert({ event_id: evt.id, user_id: userId })
@@ -444,6 +504,7 @@ function ExploreBoardContent({ basePath = '/' }: { basePath?: string }) {
         event_date: requestDate.trim() || 'This Weekend',
         city: requestCity,
         looking_count: 1,
+        max_spots: requestMaxSpots ? Math.max(1, Number(requestMaxSpots)) : null,
       })
       .select('id, creator_id, mode, title, category, event_date, city, looking_count')
       .single()
@@ -455,6 +516,7 @@ function ExploreBoardContent({ basePath = '/' }: { basePath?: string }) {
       setSelectedEvent(data as DispatchEvent)
       setRequestSent(true)
       setRequestTitle('')
+      setRequestMaxSpots('')
     }
 
     setPosting(false)
@@ -725,6 +787,11 @@ function ExploreBoardContent({ basePath = '/' }: { basePath?: string }) {
                 {filteredGoEvents.map((evt) => {
                   const isOwnPost = Boolean(userId && evt.creator_id === userId)
                   const isSelected = false
+                  const isFull =
+                    typeof evt.max_spots === "number" &&
+                    evt.max_spots > 0 &&
+                    (evt.approved_count ?? 0) >= evt.max_spots
+                  const isJoined = joinedEventIds.includes(evt.id)
                   return (
                     <div
                       key={evt.id}
@@ -762,11 +829,21 @@ function ExploreBoardContent({ basePath = '/' }: { basePath?: string }) {
                       </div>
 
                       <div className="space-y-3 border-t border-neutral-900 pt-3">
-                        <p className="text-xs font-semibold text-emerald-400">
-                          {isOwnPost
-                            ? 'Hosted by you · Live in feed'
-                            : `${evt.looking_count} ${evt.looking_count === 1 ? 'person' : 'people'} looking to go`}
-                        </p>
+                        <div className="flex items-center justify-between gap-2 text-xs font-semibold">
+                          <span className="text-emerald-400">
+                            {isOwnPost
+                              ? 'Hosted by you · Live in feed'
+                              : evt.max_spots
+                              ? `${evt.approved_count ?? 0} / ${evt.max_spots} spots filled`
+                              : `${evt.looking_count} ${evt.looking_count === 1 ? 'person' : 'people'} looking to go`}
+                          </span>
+                          <Link
+                            href={`/e/${evt.id}`}
+                            className="text-[11px] font-bold uppercase tracking-wider text-neutral-400 hover:text-white transition"
+                          >
+                            Flyer →
+                          </Link>
+                        </div>
 
                         {isOwnPost ? (
                           <div className="flex items-center gap-2">
@@ -794,14 +871,16 @@ function ExploreBoardContent({ basePath = '/' }: { basePath?: string }) {
                             <button
                               type="button"
                               onClick={() => handleToggleInterest(evt)}
-                              disabled={togglingEventId === evt.id}
-                              className={`rounded-xl border px-3 py-2.5 text-xs font-extrabold uppercase tracking-wider transition cursor-pointer disabled:opacity-50 ${
-                                joinedEventIds.includes(evt.id)
+                              disabled={togglingEventId === evt.id || (!isJoined && isFull)}
+                              className={`rounded-xl border px-3 py-2.5 text-xs font-extrabold uppercase tracking-wider transition cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${
+                                isJoined
                                   ? "border-emerald-500 bg-emerald-950/70 text-emerald-300"
+                                  : isFull
+                                  ? "border-rose-900 bg-rose-950/60 text-rose-400"
                                   : "border-neutral-700 text-white hover:border-white"
                               }`}
                             >
-                              {joinedEventIds.includes(evt.id) ? "✓ Down" : "I'm Down"}
+                              {isJoined ? "✓ Down" : isFull ? "FULL" : "I'm Down"}
                             </button>
                             {evt.creator_id && (
                               <button
@@ -986,7 +1065,7 @@ function ExploreBoardContent({ basePath = '/' }: { basePath?: string }) {
                     placeholder="Event name (e.g. Live Show at Tabernacle)"
                     className="w-full rounded-xl border border-neutral-800 bg-black px-4 py-3 text-sm text-white placeholder-neutral-500 focus:border-white focus:outline-none"
                   />
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                     <select
                       value={requestCategory}
                       onChange={(e) => setRequestCategory(e.target.value)}
@@ -1003,6 +1082,14 @@ function ExploreBoardContent({ basePath = '/' }: { basePath?: string }) {
                       value={requestDate}
                       onChange={(e) => setRequestDate(e.target.value)}
                       placeholder="When (e.g. Friday, Dec 18 · 9 PM)"
+                      className="rounded-xl border border-neutral-800 bg-black px-4 py-3 text-sm text-white placeholder-neutral-500 focus:border-white focus:outline-none"
+                    />
+                    <input
+                      type="number"
+                      min="1"
+                      value={requestMaxSpots}
+                      onChange={(e) => setRequestMaxSpots(e.target.value)}
+                      placeholder="Max spots (optional)"
                       className="rounded-xl border border-neutral-800 bg-black px-4 py-3 text-sm text-white placeholder-neutral-500 focus:border-white focus:outline-none"
                     />
                   </div>

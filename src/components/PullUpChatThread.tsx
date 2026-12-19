@@ -204,8 +204,20 @@ export default function PullUpChatThread({
       setError(sendErr.message)
       setDraft(clean)
     } else if (data) {
+      const isFirstMessage = messages.length === 0
       const saved = data as ChatMessage
       setMessages((prev) => (prev.some((m) => m.id === saved.id) ? prev : [...prev, saved]))
+      if (isFirstMessage) {
+        void fetch('/api/messages/notify-first', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            conversationId,
+            senderId: currentUserId,
+            preview: clean,
+          }),
+        })
+      }
     }
 
     setSending(false)
