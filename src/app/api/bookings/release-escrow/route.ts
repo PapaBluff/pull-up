@@ -47,10 +47,17 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'Booking not found' }, { status: 404 })
     }
 
-    if (booking.buyer_id !== user.id && booking.creator_id !== user.id) {
+    if (booking.buyer_id !== user.id) {
       return NextResponse.json(
-        { error: 'Only the booker or creator can complete this booking.' },
+        { error: 'Only the booker can release escrow payout.' },
         { status: 403 }
+      )
+    }
+
+    if (booking.status !== 'escrow_held') {
+      return NextResponse.json(
+        { error: `Cannot release escrow for booking in status: ${booking.status}` },
+        { status: 400 }
       )
     }
 
@@ -71,16 +78,19 @@ export async function POST(request: Request) {
     let transferId: string | null = null
 
     if (creatorStripeAccount && payoutCents > 0) {
-      const transfer = await stripe.transfers.create({
-        amount: Math.round(payoutCents),
-        currency: 'usd',
-        destination: creatorStripeAccount,
-        transfer_group: booking.id,
-        metadata: {
-          booking_id: booking.id,
-          creator_id: booking.creator_id,
+      const transfer = await stripe.transfers.create(
+        {
+          amount: Math.round(payoutCents),
+          currency: 'usd',
+          destination: creatorStripeAccount,
+          transfer_group: booking.id,
+          metadata: {
+            booking_id: booking.id,
+            creator_id: booking.creator_id,
+          },
         },
-      })
+        { idempotencyKey: `release_${booking.id}` }
+      )
       transferId = transfer.id
     }
 

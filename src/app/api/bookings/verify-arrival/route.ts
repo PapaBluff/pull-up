@@ -15,11 +15,15 @@ export async function POST(request: Request) {
     }
 
     const supabase = await createClient()
+    const { data: { user } } = await supabase.auth.getUser()
+    if (!user) {
+      return NextResponse.json({ success: false, message: 'Unauthorized' }, { status: 401 })
+    }
 
     // Call the Supabase PostGIS stored procedure via RPC
     const { data, error } = await supabase.rpc('verify_creator_arrival', {
       p_booking_id: bookingId,
-      p_creator_id: creatorId,
+      p_creator_id: user.id,
       p_lat: Number(lat),
       p_lng: Number(lng),
       p_accuracy: Number(accuracy),

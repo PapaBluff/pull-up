@@ -57,6 +57,7 @@ export async function POST(request: Request) {
           stripe_payment_intent_id: paymentIntentId,
         })
         .eq('id', bookingId)
+        .eq('status', 'requested')
 
       if (error) {
         return NextResponse.json({ error: error.message }, { status: 500 })

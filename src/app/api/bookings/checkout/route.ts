@@ -77,11 +77,7 @@ export async function POST(request: Request) {
       )
     }
 
-    const requestedPayout = Number(body.creatorPayout)
-    const baseAmount =
-      Number.isFinite(requestedPayout) && requestedPayout > 0
-        ? Math.round(requestedPayout * 100) / 100
-        : Math.round((Number(creator.hourly_rate) || 0) * hours * 100) / 100
+    const baseAmount = Math.round((Number(creator.hourly_rate) || 0) * hours * 100) / 100
 
     const platformFee = Math.round(baseAmount * PLATFORM_FEE_PERCENT * 100) / 100
     const totalAmount = Math.round((baseAmount + platformFee) * 100) / 100
