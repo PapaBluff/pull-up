@@ -12,7 +12,8 @@ export default function ProfileSettingsPage() {
   const [username, setUsername] = useState('')
   const [bio, setBio] = useState('')
   const [city, setCity] = useState('')
-  const [category, setCategory] = useState('creators')
+  const [category, setCategory] = useState('')
+  const [capabilityInput, setCapabilityInput] = useState('')
   const [phoneNumber, setPhoneNumber] = useState('')
   const [hourlyRate, setHourlyRate] = useState('0')
   const [stripeAccountId, setStripeAccountId] = useState<string | null>(null)
@@ -53,7 +54,7 @@ export default function ProfileSettingsPage() {
         setUsername(data.username || '')
         setBio(data.bio || '')
         setCity(data.city || '')
-        setCategory(data.category || 'creators')
+        setCategory(data.category || '')
         setPhoneNumber(data.phone_number || '')
         setHourlyRate(data.hourly_rate != null ? String(data.hourly_rate) : '0')
         setStripeAccountId(data.stripe_account_id || null)
@@ -68,6 +69,27 @@ export default function ProfileSettingsPage() {
       active = false
     }
   }, [supabase])
+
+  const capabilities = category
+    .split(',')
+    .map((item) => item.trim())
+    .filter(Boolean)
+
+  function addCapability(raw: string) {
+    const cleaned = raw.trim().replace(/^,+|,+$/g, '')
+    if (!cleaned) return
+    const exists = capabilities.some(
+      (item) => item.toLowerCase() === cleaned.toLowerCase()
+    )
+    if (!exists) {
+      setCategory([...capabilities, cleaned].join(', '))
+    }
+    setCapabilityInput('')
+  }
+
+  function removeCapability(target: string) {
+    setCategory(capabilities.filter((item) => item !== target).join(', '))
+  }
 
   async function handleSaveProfile(e: React.FormEvent) {
     e.preventDefault()
@@ -224,22 +246,53 @@ export default function ProfileSettingsPage() {
 
             <div>
               <label className="block text-[11px] font-bold uppercase tracking-wider text-neutral-400">
-                Category
+                What I Pull Up For
               </label>
-              <select
-                value={category}
-                onChange={(e) => setCategory(e.target.value)}
-                className="mt-2 w-full rounded-xl border border-neutral-800 bg-neutral-950 px-4 py-3 text-sm text-white focus:border-white focus:outline-none"
-              >
-                <option value="photography">Photography & Video</option>
-                <option value="dj">DJ & Music</option>
-                <option value="creative">Creative & Content</option>
-                <option value="business">Business & Events</option>
-                <option value="errands">Errands & Setup</option>
-                <option value="hangout">Hangout & Social</option>
-                <option value="nightlife">Nightlife & Concerts</option>
-                <option value="sports">Sports & Fitness</option>
-              </select>
+              <div className="mt-2 flex gap-2">
+                <input
+                  type="text"
+                  value={capabilityInput}
+                  onChange={(e) => setCapabilityInput(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ',') {
+                      e.preventDefault()
+                      addCapability(capabilityInput)
+                    }
+                  }}
+                  placeholder="e.g. Private chef, Dance partner, Kill wasps"
+                  className="w-full rounded-xl border border-neutral-800 bg-neutral-950 px-4 py-3 text-sm text-white focus:border-white focus:outline-none"
+                />
+                <button
+                  type="button"
+                  onClick={() => addCapability(capabilityInput)}
+                  className="shrink-0 rounded-xl border border-neutral-700 bg-neutral-900 px-4 py-3 text-xs font-bold uppercase tracking-wider text-white hover:border-white transition"
+                >
+                  Add
+                </button>
+              </div>
+              {capabilities.length > 0 && (
+                <div className="mt-2.5 flex flex-wrap gap-2">
+                  {capabilities.map((cap) => (
+                    <span
+                      key={cap}
+                      className="inline-flex items-center gap-1.5 rounded-full border border-neutral-700 bg-neutral-900 px-3 py-1 text-xs font-medium text-white"
+                    >
+                      {cap}
+                      <button
+                        type="button"
+                        onClick={() => removeCapability(cap)}
+                        className="text-neutral-400 hover:text-white transition"
+                        aria-label={`Remove ${cap}`}
+                      >
+                        ×
+                      </button>
+                    </span>
+                  ))}
+                </div>
+              )}
+              <p className="mt-1.5 text-[11px] text-neutral-500">
+                Press Enter or comma to add anything you are willing to help with.
+              </p>
             </div>
           </div>
 
