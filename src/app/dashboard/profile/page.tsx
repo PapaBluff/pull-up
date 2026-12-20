@@ -92,7 +92,8 @@ export default function ProfileSettingsPage() {
     })
 
     if (upsertError) {
-      setError(upsertError.message)
+      console.error("Profile save error:", upsertError)
+      setError("We couldn't save your profile right now. Please try again.")
     } else {
       setUsername(cleanUsername)
       setMessage(
@@ -188,7 +189,7 @@ export default function ProfileSettingsPage() {
                 type="text"
                 value={fullName}
                 onChange={(e) => setFullName(e.target.value)}
-                placeholder="Erin England"
+                placeholder="Your display name"
                 className="mt-2 w-full rounded-xl border border-neutral-800 bg-neutral-950 px-4 py-3 text-sm text-white focus:border-white focus:outline-none"
               />
             </div>
@@ -201,7 +202,7 @@ export default function ProfileSettingsPage() {
                 type="text"
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
-                placeholder="erinerin"
+                placeholder="yourhandle"
                 className="mt-2 w-full rounded-xl border border-neutral-800 bg-neutral-950 px-4 py-3 text-sm text-white focus:border-white focus:outline-none"
               />
             </div>

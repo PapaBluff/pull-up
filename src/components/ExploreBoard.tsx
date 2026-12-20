@@ -27,6 +27,9 @@ const DO_CATEGORIES = [
   { id: 'sports', label: 'Sports' },
   { id: 'home-help', label: 'Everyday Help' },
   { id: 'experiences', label: 'Experiences' },
+  { id: 'private-chef', label: 'Private Chef' },
+  { id: 'catering', label: 'Catering' },
+  { id: 'meal-prep', label: 'Meal Prep' },
   { id: 'food-dining', label: 'Food & Dining' },
   { id: 'social', label: 'Collaboration' },
 ]
