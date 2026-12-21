@@ -580,8 +580,10 @@ function ExploreBoardContent({ basePath = '/' }: { basePath?: string }) {
                 onChange={(e) => setRequestTitle(e.target.value)}
                 onKeyDown={(e) => {
                   if (e.key === 'Enter' && requestTitle.trim()) {
-                    e.preventDefault()
-                    selectMode('do')
+                    e.preventDefault();
+                    const nextCard = detectIntentCard(requestTitle);
+                    selectMode(nextCard === 'go' ? 'go' : 'do');
+                    setActiveCard(nextCard);
                   }
                 }}
                 placeholder="Describe what you need someone to do... (e.g. kill a wasp nest, dance partner, move a couch)"
@@ -590,7 +592,7 @@ function ExploreBoardContent({ basePath = '/' }: { basePath?: string }) {
               <button
                 type="button"
                 onClick={() => {
-                  const nextCard = detectIntentCard(query);
+                  const nextCard = detectIntentCard(requestTitle);
                   selectMode(nextCard === 'go' ? 'go' : 'do');
                   setActiveCard(nextCard);
                 }}
