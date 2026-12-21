@@ -100,28 +100,6 @@ export default function InfoShell({
       </div>
 
       {/* Sitewide Footer */}
-      <footer className="border-t border-neutral-900 py-8 px-6">
-        <div className="max-w-5xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-neutral-500">
-          <div>© {new Date().getFullYear()} Papa Bluff · PULL UP</div>
-          <div className="flex flex-wrap items-center gap-5">
-            <Link href="/about" className="hover:text-white transition">
-              About
-            </Link>
-            <Link href="/faq" className="hover:text-white transition">
-              FAQ
-            </Link>
-            <Link href="/contact" className="hover:text-white transition">
-              Contact Us
-            </Link>
-            <Link href="/terms" className="hover:text-white transition">
-              Terms of Use
-            </Link>
-            <Link href="/privacy" className="hover:text-white transition">
-              Privacy Policy
-            </Link>
-          </div>
-        </div>
-      </footer>
     </div>
   )
 }

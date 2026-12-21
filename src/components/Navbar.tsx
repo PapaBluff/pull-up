@@ -9,7 +9,6 @@ import { createClient } from '@/lib/supabase/client'
 const LEFT_NAV_LINKS = [
   { href: '/search', label: 'Explore' },
   { href: '/about', label: 'About' },
-  { href: '/faq', label: 'FAQs' },
 ]
 
 export default function Navbar() {
