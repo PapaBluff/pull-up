@@ -111,6 +111,7 @@ function ExploreBoardContent({ basePath = '/' }: { basePath?: string }) {
       : null
 
   const [mode, setMode] = useState<'go' | 'do' | null>(initialMode)
+  const [activeCard, setActiveCard] = useState<'go' | 'do' | 'make' | null>(initialMode)
   const [query, setQuery] = useState(searchParams.get('q') || '')
   const [goCategory, setGoCategory] = useState<string>('All')
   const [doCategory, setDoCategory] = useState<string>(searchParams.get('category') || 'all')
@@ -251,6 +252,7 @@ function ExploreBoardContent({ basePath = '/' }: { basePath?: string }) {
 
   function selectMode(nextMode: 'go' | 'do') {
     setMode(nextMode)
+    setActiveCard(nextMode)
     setSelectedEvent(null)
     setShowRequestForm(false)
     setRequestSent(false)
@@ -544,10 +546,12 @@ function ExploreBoardContent({ basePath = '/' }: { basePath?: string }) {
         <section className="space-y-6">
           <div className="flex items-center justify-between border-b border-neutral-900 pb-4">
             <span className="text-xs font-bold uppercase tracking-widest text-neutral-400">
-              {mode === null
+              {activeCard === null
                 ? 'WHAT DO YOU NEED SOMEONE FOR?'
-                : mode === 'go'
+                : activeCard === 'go'
                 ? 'GO SOMEWHERE'
+                : activeCard === 'make'
+                ? 'MAKE SOMETHING'
                 : 'DO SOMETHING'}
             </span>
             <span className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-neutral-300">
@@ -617,9 +621,12 @@ function ExploreBoardContent({ basePath = '/' }: { basePath?: string }) {
             {/* DO SOMETHING CARD */}
             <button
               type="button"
-              onClick={() => selectMode('do')}
+              onClick={() => {
+                selectMode('do')
+                setActiveCard('do')
+              }}
               className={`text-left rounded-2xl border p-6 transition flex flex-col justify-between gap-6 cursor-pointer ${
-                mode === 'do'
+                activeCard === 'do'
                   ? 'border-white bg-neutral-900'
                   : 'border-neutral-800 bg-neutral-950 hover:border-neutral-600'
               }`}
@@ -629,7 +636,7 @@ function ExploreBoardContent({ basePath = '/' }: { basePath?: string }) {
                   <span className="text-lg font-black tracking-tight uppercase">
                     DO SOMETHING
                   </span>
-                  {mode === 'do' && (
+                  {activeCard === 'do' && (
                     <span className="rounded-full bg-white px-2.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-black">
                       ACTIVE
                     </span>
@@ -649,14 +656,26 @@ function ExploreBoardContent({ basePath = '/' }: { basePath?: string }) {
             {/* MAKE SOMETHING CARD */}
             <button
               type="button"
-              onClick={() => selectMode('do')}
-              className="text-left rounded-2xl border border-neutral-800 bg-neutral-950 hover:border-neutral-600 p-6 transition flex flex-col justify-between gap-6 cursor-pointer"
+              onClick={() => {
+                selectMode('do')
+                setActiveCard('make')
+              }}
+              className={`text-left rounded-2xl border p-6 transition flex flex-col justify-between gap-6 cursor-pointer ${
+                activeCard === 'make'
+                  ? 'border-white bg-neutral-900'
+                  : 'border-neutral-800 bg-neutral-950 hover:border-neutral-600'
+              }`}
             >
               <div className="space-y-2">
                 <div className="flex items-center justify-between">
                   <span className="text-lg font-black tracking-tight uppercase">
                     MAKE SOMETHING
                   </span>
+                  {activeCard === 'make' && (
+                    <span className="rounded-full bg-white px-2.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-black">
+                      ACTIVE
+                    </span>
+                  )}
                 </div>
                 <p className="text-sm text-neutral-400 leading-relaxed">
                   Find a creator, extra, photographer, or collaborator to build with you.
