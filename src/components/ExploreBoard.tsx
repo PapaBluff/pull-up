@@ -545,7 +545,7 @@ function ExploreBoardContent({ basePath = '/' }: { basePath?: string }) {
           <div className="flex items-center justify-between border-b border-neutral-900 pb-4">
             <span className="text-xs font-bold uppercase tracking-widest text-neutral-400">
               {mode === null
-                ? 'WHAT ARE YOU LOOKING FOR?'
+                ? 'WHAT DO YOU NEED SOMEONE FOR?'
                 : mode === 'go'
                 ? 'GO SOMEWHERE'
                 : 'DO SOMETHING'}
@@ -556,7 +556,32 @@ function ExploreBoardContent({ basePath = '/' }: { basePath?: string }) {
             </span>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div className="rounded-2xl border border-neutral-800 bg-neutral-950 p-4">
+            <div className="flex flex-col sm:flex-row gap-3">
+              <input
+                type="text"
+                value={requestTitle}
+                onChange={(e) => setRequestTitle(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && requestTitle.trim()) {
+                    e.preventDefault()
+                    selectMode('do')
+                  }
+                }}
+                placeholder="Describe what you need someone to do... (e.g. kill a wasp nest, dance partner, move a couch)"
+                className="w-full rounded-xl border border-neutral-800 bg-black px-4 py-3 text-sm text-white placeholder:text-neutral-500 focus:border-white focus:outline-none"
+              />
+              <button
+                type="button"
+                onClick={() => selectMode('do')}
+                className="shrink-0 rounded-xl bg-white px-5 py-3 text-xs font-extrabold uppercase tracking-wider text-black hover:bg-neutral-200 transition cursor-pointer"
+              >
+                Find Someone
+              </button>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
             {/* GO SOMEWHERE CARD */}
             <button
               type="button"
@@ -617,6 +642,29 @@ function ExploreBoardContent({ basePath = '/' }: { basePath?: string }) {
               <div>
                 <span className="inline-block rounded-xl bg-white px-4 py-2.5 text-xs font-extrabold uppercase tracking-wider text-black">
                   FIND SOMEONE
+                </span>
+              </div>
+            </button>
+
+            {/* MAKE SOMETHING CARD */}
+            <button
+              type="button"
+              onClick={() => selectMode('do')}
+              className="text-left rounded-2xl border border-neutral-800 bg-neutral-950 hover:border-neutral-600 p-6 transition flex flex-col justify-between gap-6 cursor-pointer"
+            >
+              <div className="space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="text-lg font-black tracking-tight uppercase">
+                    MAKE SOMETHING
+                  </span>
+                </div>
+                <p className="text-sm text-neutral-400 leading-relaxed">
+                  Find a creator, extra, photographer, or collaborator to build with you.
+                </p>
+              </div>
+              <div>
+                <span className="inline-block rounded-xl bg-white px-4 py-2.5 text-xs font-extrabold uppercase tracking-wider text-black">
+                  CREATE
                 </span>
               </div>
             </button>

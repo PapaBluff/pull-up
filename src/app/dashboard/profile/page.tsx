@@ -8,6 +8,8 @@ export default function ProfileSettingsPage() {
   const supabase = useMemo(() => createClient(), [])
 
   const [userId, setUserId] = useState<string | null>(null)
+  const [avatarUrl, setAvatarUrl] = useState<string | null>(null)
+  const [uploadingAvatar, setUploadingAvatar] = useState(false)
   const [fullName, setFullName] = useState('')
   const [username, setUsername] = useState('')
   const [bio, setBio] = useState('')
@@ -43,7 +45,7 @@ export default function ProfileSettingsPage() {
 
       const { data } = await supabase
         .from('profiles')
-        .select('full_name, username, bio, city, category, phone_number, hourly_rate, stripe_account_id')
+        .select('full_name, username, bio, city, category, phone_number, hourly_rate, stripe_account_id, avatar_url')
         .eq('id', user.id)
         .maybeSingle()
 
@@ -58,6 +60,7 @@ export default function ProfileSettingsPage() {
         setPhoneNumber(data.phone_number || '')
         setHourlyRate(data.hourly_rate != null ? String(data.hourly_rate) : '0')
         setStripeAccountId(data.stripe_account_id || null)
+        setAvatarUrl(data.avatar_url || null)
       }
 
       setLoading(false)
@@ -89,6 +92,39 @@ export default function ProfileSettingsPage() {
 
   function removeCapability(target: string) {
     setCategory(capabilities.filter((item) => item !== target).join(', '))
+  }
+
+  async function handleAvatarUpload(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0]
+    if (!file || !userId) return
+    setUploadingAvatar(true)
+    setError(null)
+    try {
+      const ext = file.name.split('.').pop() || 'jpg'
+      const filePath = `avatars/${userId}-${Date.now()}.${ext}`
+      const { error: uploadError } = await supabase.storage
+        .from('profile-media')
+        .upload(filePath, file, { upsert: true })
+      if (uploadError) throw uploadError
+
+      const { data: urlData } = supabase.storage
+        .from('profile-media')
+        .getPublicUrl(filePath)
+
+      const publicUrl = urlData.publicUrl
+      const { error: updateError } = await supabase
+        .from('profiles')
+        .update({ avatar_url: publicUrl })
+        .eq('id', userId)
+      if (updateError) throw updateError
+
+      setAvatarUrl(publicUrl)
+      setMessage('Profile photo updated!')
+    } catch {
+      setError('Could not upload photo. Please try a JPG or PNG under 5MB.')
+    } finally {
+      setUploadingAvatar(false)
+    }
   }
 
   async function handleSaveProfile(e: React.FormEvent) {
