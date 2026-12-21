@@ -668,7 +668,7 @@ function ExploreBoardContent({ basePath = '/' }: { basePath?: string }) {
             >
               <div className="space-y-2">
                 <div className="flex items-center justify-between">
-                  <span className="text-lg font-black tracking-tight uppercase">
+                  <span className="text-lg font-black tracking-tight uppercase whitespace-nowrap">
                     MAKE SOMETHING
                   </span>
                   {activeCard === 'make' && (
@@ -1211,7 +1211,7 @@ function ExploreBoardContent({ basePath = '/' }: { basePath?: string }) {
           <div className="space-y-10">
             <section className="space-y-5">
               <div>
-                <h1 className="text-2xl font-black tracking-tight uppercase">DO SOMETHING</h1>
+                <h1 className="text-2xl font-black tracking-tight uppercase">{activeCard === 'make' ? 'MAKE SOMETHING' : 'DO SOMETHING'}</h1>
                 <p className="text-sm text-neutral-400 mt-1">
                   What are you trying to make happen?
                 </p>
