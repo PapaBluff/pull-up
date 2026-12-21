@@ -132,37 +132,9 @@ export default function SignupPage() {
           <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight uppercase">
             JOIN PULL UP
           </h1>
-          <p className="text-xs text-neutral-400 mt-2">
-            How do you want to use PULL UP?
-          </p>
         </section>
 
         <form onSubmit={handleSignup} className="space-y-5">
-          {/* Role Toggle */}
-          <div className="grid grid-cols-2 gap-3">
-            <button
-              type="button"
-              onClick={() => setRole('host')}
-              className={`rounded-xl py-3.5 px-4 text-xs font-bold tracking-wider uppercase border transition ${
-                role === 'host'
-                  ? 'bg-white text-black border-white'
-                  : 'bg-neutral-950 text-neutral-300 border-neutral-800 hover:border-neutral-600'
-              }`}
-            >
-              BOOK PEOPLE
-            </button>
-            <button
-              type="button"
-              onClick={() => setRole('creator')}
-              className={`rounded-xl py-3.5 px-4 text-xs font-bold tracking-wider uppercase border transition ${
-                role === 'creator'
-                  ? 'bg-white text-black border-white'
-                  : 'bg-neutral-950 text-neutral-300 border-neutral-800 hover:border-neutral-600'
-              }`}
-            >
-              PULL UP AS TALENT
-            </button>
-          </div>
 
           {/* Display Name */}
           <div>
