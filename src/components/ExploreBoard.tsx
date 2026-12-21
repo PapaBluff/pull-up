@@ -408,6 +408,7 @@ function ExploreBoardContent({ basePath = '/' }: { basePath?: string }) {
 
   const filteredProfiles = useMemo(() => {
     const matched = profiles.filter((person) => {
+      if (userId && person.id === userId) return false;
       const q = query.trim().toLowerCase()
       const matchesQuery =
         !q ||

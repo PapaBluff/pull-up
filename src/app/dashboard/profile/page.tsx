@@ -131,6 +131,14 @@ export default function ProfileSettingsPage() {
     e.preventDefault()
     if (!userId) return
 
+    if (!avatarUrl) {
+      setError("Please upload a profile photo before saving.");
+      return;
+    }
+    if (!fullName.trim() || !username.trim() || !city.trim() || !bio.trim() || capabilities.length === 0) {
+      setError("Please complete your name, handle, city, bio, and add at least one service/capability.");
+      return;
+    }
     setSaving(true)
     setMessage(null)
     setError(null)
