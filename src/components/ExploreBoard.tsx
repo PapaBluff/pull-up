@@ -1213,7 +1213,7 @@ function ExploreBoardContent({ basePath = '/' }: { basePath?: string }) {
               <div>
                 <h1 className="text-2xl font-black tracking-tight uppercase">{activeCard === 'make' ? 'MAKE SOMETHING' : 'DO SOMETHING'}</h1>
                 <p className="text-sm text-neutral-400 mt-1">
-                  What are you trying to make happen?
+                  {activeCard === 'make' ? 'What are you building or filming?' : 'What do you need someone to handle?'}
                 </p>
               </div>
 
@@ -1227,10 +1227,16 @@ function ExploreBoardContent({ basePath = '/' }: { basePath?: string }) {
 
               <div className="space-y-2.5">
                 <p className="text-[11px] font-bold uppercase tracking-widest text-neutral-500">
-                  FIND SOMEONE FOR
+                  {activeCard === 'make' ? 'COLLABORATE ON' : 'FIND SOMEONE FOR'}
                 </p>
                 <div className="flex flex-wrap gap-2">
-                  {DO_CATEGORIES.map((cat) => {
+                  {DO_CATEGORIES.filter((cat) => {
+                    if (cat.id === 'all') return true;
+                    const makeLabels = ['Content Creation', 'Photography', 'Videography', 'Music', 'Collaboration', 'Business'];
+                    return activeCard === 'make'
+                      ? makeLabels.includes(cat.label)
+                      : !['Content Creation', 'Photography', 'Videography', 'Music', 'Collaboration'].includes(cat.label);
+                  }).map((cat) => {
                     const active = doCategory === cat.id
                     return (
                       <button
