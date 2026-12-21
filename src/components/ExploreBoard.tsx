@@ -250,6 +250,17 @@ function ExploreBoardContent({ basePath = '/' }: { basePath?: string }) {
     }
   }, [supabase])
 
+  function detectIntentCard(text: string): 'go' | 'do' | 'make' {
+    const q = text.toLowerCase();
+    if (/\b(go|concert|show|festival|game|club|bar|dinner|lunch|coffee|brunch|party|movie|hang|attend|event|trip|night out)\b/.test(q)) {
+      return 'go';
+    }
+    if (/\b(make|build|film|shoot|photo|video|music|studio|podcast|collab|collaborate|create|content|record|design|edit)\b/.test(q)) {
+      return 'make';
+    }
+    return 'do';
+  }
+
   function selectMode(nextMode: 'go' | 'do') {
     setMode(nextMode)
     setActiveCard(nextMode)
@@ -578,7 +589,11 @@ function ExploreBoardContent({ basePath = '/' }: { basePath?: string }) {
               />
               <button
                 type="button"
-                onClick={() => selectMode('do')}
+                onClick={() => {
+                  const nextCard = detectIntentCard(query);
+                  selectMode(nextCard === 'go' ? 'go' : 'do');
+                  setActiveCard(nextCard);
+                }}
                 className="shrink-0 rounded-xl bg-white px-5 py-3 text-xs font-extrabold uppercase tracking-wider text-black hover:bg-neutral-200 transition cursor-pointer"
               >
                 Find Someone
