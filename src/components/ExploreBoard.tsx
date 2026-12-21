@@ -252,11 +252,12 @@ function ExploreBoardContent({ basePath = '/' }: { basePath?: string }) {
 
   function detectIntentCard(text: string): 'go' | 'do' | 'make' {
     const q = text.toLowerCase();
-    if (/\b(go|concert|show|festival|game|club|bar|dinner|lunch|coffee|brunch|party|movie|hang|attend|event|trip|night out)\b/.test(q)) {
-      return 'go';
-    }
-    if (/\b(make|build|film|shoot|photo|video|music|studio|podcast|collab|collaborate|create|content|record|design|edit)\b/.test(q)) {
+    // Check MAKE action verbs first so "create a concert" or "film a party" routes to MAKE
+    if (/\b(make|create|build|produce|organize|plan|host|launch|film|shoot|photo|photograph|video|music|studio|podcast|collab|collaborate|content|record|design|edit|write|direct)\b/.test(q)) {
       return 'make';
+    }
+    if (/\b(go|attend|visit|concert|show|festival|game|club|bar|dinner|lunch|coffee|brunch|party|movie|hang|event|trip|night out)\b/.test(q)) {
+      return 'go';
     }
     return 'do';
   }
