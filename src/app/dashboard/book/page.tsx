@@ -10,6 +10,7 @@ interface TalentOption {
   full_name?: string
   username?: string
   hourly_rate?: number | null
+  category?: string | null
 }
 
 function CreateBookingForm() {
@@ -37,7 +38,7 @@ function CreateBookingForm() {
 
       let query = supabase
         .from('profiles')
-        .select('id, full_name, username, hourly_rate')
+        .select('id, full_name, username, hourly_rate, category')
         .limit(50)
 
       if (user?.id) {
@@ -57,6 +58,8 @@ function CreateBookingForm() {
     loadTalent()
   }, [supabase, preselectedCreatorId])
 
+  const activeCreator = creators.find((c) => c.id === creatorId)
+  const activeServices = (activeCreator?.category || "").split(",").map((item) => item.trim()).filter(Boolean)
   const payoutNum = Number(creatorPayout || 0)
   const platformFee = Math.round(payoutNum * 0.15 * 100) / 100
   const totalDue = payoutNum + platformFee
@@ -132,9 +135,7 @@ function CreateBookingForm() {
                 const nextId = e.target.value
                 setCreatorId(nextId)
                 const selected = creators.find((c) => c.id === nextId)
-                if (selected?.hourly_rate) {
-                  setCreatorPayout(String(selected.hourly_rate))
-                }
+                setCreatorPayout(String(Number(selected?.hourly_rate || 0)))
               }}
               required
               className="mt-2 w-full rounded-xl border border-neutral-800 bg-black px-3.5 py-2.5 text-sm text-white focus:border-emerald-500 focus:outline-none"
@@ -145,6 +146,23 @@ function CreateBookingForm() {
                 </option>
               ))}
             </select>
+            {activeServices.length > 0 && (
+              <div className="mt-3">
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-neutral-500">
+                  Listed Services & Options
+                </p>
+                <div className="mt-1.5 flex flex-wrap gap-1.5">
+                  {activeServices.map((service) => (
+                    <span
+                      key={service}
+                      className="rounded-full border border-neutral-800 bg-neutral-950 px-3 py-1 text-xs font-medium text-neutral-200"
+                    >
+                      {service}
+                    </span>
+                  ))}
+                </div>
+              </div>
+            )}
           </div>
 
           <div>
