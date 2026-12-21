@@ -117,7 +117,7 @@ function CreateBookingForm() {
           </span>
           <h1 className="mt-1 text-3xl font-black tracking-tight">Book a PULL UP</h1>
           <p className="mt-1 text-xs text-neutral-400">
-            Funds are held securely in escrow until GPS telemetry or your 4-digit PIN verifies arrival.
+            Your payment stays protected until we confirm the person has arrived using their location or your 4-digit PIN.
           </p>
         </div>
 
@@ -179,30 +179,6 @@ function CreateBookingForm() {
           </div>
 
           <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="block text-[11px] font-semibold uppercase tracking-wider text-neutral-500">
-                Venue Latitude (Geofence)
-              </label>
-              <input
-                type="text"
-                placeholder="33.7586"
-                value={venueLat}
-                onChange={(e) => setVenueLat(e.target.value)}
-                className="mt-1.5 w-full rounded-xl border border-neutral-800 bg-black px-3 py-2 text-sm font-mono text-white focus:border-emerald-500 focus:outline-none"
-              />
-            </div>
-            <div>
-              <label className="block text-[11px] font-semibold uppercase tracking-wider text-neutral-500">
-                Venue Longitude (Geofence)
-              </label>
-              <input
-                type="text"
-                placeholder="-84.3913"
-                value={venueLng}
-                onChange={(e) => setVenueLng(e.target.value)}
-                className="mt-1.5 w-full rounded-xl border border-neutral-800 bg-black px-3 py-2 text-sm font-mono text-white focus:border-emerald-500 focus:outline-none"
-              />
-            </div>
           </div>
 
           <div className="grid grid-cols-2 gap-3">
@@ -234,7 +210,7 @@ function CreateBookingForm() {
                   step="1"
                   required
                   value={creatorPayout}
-                  onChange={(e) => setCreatorPayout(e.target.value)}
+                readOnly
                   className="w-full rounded-xl border border-neutral-800 bg-black py-2 pl-8 pr-3 text-sm font-mono font-bold text-white focus:border-emerald-500 focus:outline-none"
                 />
               </div>
