@@ -1,4 +1,5 @@
 'use client'
+import PhotoLightbox from '@/components/PhotoLightbox'
 
 import { useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
@@ -10,6 +11,7 @@ export default function ProfileSettingsPage() {
   const [userId, setUserId] = useState<string | null>(null)
   const [avatarUrl, setAvatarUrl] = useState<string | null>(null)
   const [photos, setPhotos] = useState<string[]>([])
+  const [lightboxIndex, setLightboxIndex] = useState<number | null>(null)
   const [uploadingAvatar, setUploadingAvatar] = useState(false)
   const [fullName, setFullName] = useState('')
   const [username, setUsername] = useState('')
@@ -440,18 +442,32 @@ export default function ProfileSettingsPage() {
           </div>
           <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
             {photos.map((src, idx) => (
-              <img
+              <button
                 key={`${src}-${idx}`}
-                src={src}
-                alt={`Gallery photo ${idx + 1}`}
-                className="h-40 w-full rounded-xl object-cover border border-neutral-800"
-              />
+                type="button"
+                onClick={() => setLightboxIndex(idx)}
+                className="group relative overflow-hidden rounded-xl border border-neutral-800 cursor-pointer text-left"
+              >
+                <img
+                  src={src}
+                  alt={`Gallery photo ${idx + 1}`}
+                  className="h-40 w-full object-cover transition group-hover:scale-[1.02]"
+                />
+              </button>
             ))}
           </div>
         </section>
       )}
 
       </main>
-    </div>
+      <PhotoLightbox
+    photos={photos}
+    activeIndex={lightboxIndex}
+    altPrefix="Gallery photo"
+    onClose={() => setLightboxIndex(null)}
+    onChangeIndex={setLightboxIndex}
+  />
+      </div>
   )
 }
+

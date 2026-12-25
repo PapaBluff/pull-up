@@ -6,6 +6,7 @@ import { createClient } from '@/lib/supabase/client'
 import Link from 'next/link'
 import CreatorReviewsSection from '@/components/CreatorReviewsSection'
 import ProfileCard, { SharedProfileData } from '@/components/ProfileCard'
+import PhotoLightbox from '@/components/PhotoLightbox'
 
 interface CreatorProfile extends SharedProfileData {
   tagline?: string | null
@@ -33,6 +34,7 @@ export default function CreatorStorefrontPage() {
   const [serviceNotice, setServiceNotice] = useState<string | null>(null)
   const [isAuthenticated, setIsAuthenticated] = useState(false)
   const [loading, setLoading] = useState(true)
+  const [lightboxIndex, setLightboxIndex] = useState<number | null>(null)
 
   useEffect(() => {
     const supabase = createClient()
@@ -367,12 +369,18 @@ export default function CreatorStorefrontPage() {
             </div>
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
               {photos.slice(0, 6).map((src, idx) => (
-                <img
+                <button
                   key={`preview-${src}-${idx}`}
-                  src={src}
-                  alt={`${displayName} photo ${idx + 1}`}
-                  className="h-44 w-full rounded-2xl object-cover border border-neutral-800"
-                />
+                  type="button"
+                  onClick={() => setLightboxIndex(idx)}
+                  className="group relative overflow-hidden rounded-2xl border border-neutral-800 cursor-pointer text-left"
+                >
+                  <img
+                    src={src}
+                    alt={`${displayName} photo ${idx + 1}`}
+                    className="h-44 w-full object-cover transition group-hover:scale-[1.02]"
+                  />
+                </button>
               ))}
             </div>
           </section>
@@ -388,12 +396,18 @@ export default function CreatorStorefrontPage() {
             ) : (
               <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
                 {photos.map((src, idx) => (
-                  <img
+                  <button
                     key={`${src}-${idx}`}
-                    src={src}
-                    alt={`${displayName} photo ${idx + 1}`}
-                    className="h-48 w-full rounded-2xl object-cover border border-neutral-800"
-                  />
+                    type="button"
+                    onClick={() => setLightboxIndex(idx)}
+                    className="group relative overflow-hidden rounded-2xl border border-neutral-800 cursor-pointer text-left"
+                  >
+                    <img
+                      src={src}
+                      alt={`${displayName} photo ${idx + 1}`}
+                      className="h-48 w-full object-cover transition group-hover:scale-[1.02]"
+                    />
+                  </button>
                 ))}
               </div>
             )}
@@ -408,7 +422,14 @@ export default function CreatorStorefrontPage() {
             <CreatorReviewsSection creatorId={creator.id} />
           </section>
         )}
-      </main>
+            </main>
+      <PhotoLightbox
+        photos={photos}
+        activeIndex={lightboxIndex}
+        altPrefix={displayName}
+        onClose={() => setLightboxIndex(null)}
+        onChangeIndex={setLightboxIndex}
+      />
     </div>
   )
 }
