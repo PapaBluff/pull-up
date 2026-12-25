@@ -453,7 +453,7 @@ export default function DashboardPage() {
             <div className="lg:col-span-7 space-y-8">
               <section className="space-y-4">
                 <h2 className="text-xs font-bold uppercase tracking-widest text-neutral-400">
-                  Dispatch Bookings ({bookings.length})
+                  Bookings ({bookings.length})
                 </h2>
 
                 {bookings.length === 0 ? (

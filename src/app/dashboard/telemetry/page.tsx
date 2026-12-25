@@ -85,7 +85,7 @@ export default function LiveTelemetryBoard() {
             <div className="flex items-center gap-2 text-emerald-400">
               <Radio className="h-5 w-5 animate-pulse" />
               <span className="text-xs font-semibold uppercase tracking-widest">
-                Live Telemetry Feed
+                Live Location Feed
               </span>
             </div>
             <h1 className="mt-1 text-3xl font-black tracking-tight">

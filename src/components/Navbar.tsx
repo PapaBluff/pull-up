@@ -2,23 +2,19 @@
 
 import { useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
-import { usePathname, useRouter } from 'next/navigation'
+import { usePathname } from 'next/navigation'
 import type { User } from '@supabase/supabase-js'
 import { createClient } from '@/lib/supabase/client'
 
-const LEFT_NAV_LINKS = [
-  { href: '/search', label: 'Explore' },
-  { href: '/about', label: 'About' },
-]
-
 export default function Navbar() {
   const pathname = usePathname()
-  const router = useRouter()
   const supabase = useMemo(() => createClient(), [])
 
   const [user, setUser] = useState<User | null>(null)
   const [username, setUsername] = useState<string | null>(null)
   const [signingOut, setSigningOut] = useState(false)
+  const [aboutOpen, setAboutOpen] = useState(false)
+  const [hasUnread, setHasUnread] = useState(false)
 
   useEffect(() => {
     let active = true
@@ -29,6 +25,7 @@ export default function Navbar() {
 
       if (!nextUser) {
         setUsername(null)
+        setHasUnread(false)
         return
       }
 
@@ -41,6 +38,16 @@ export default function Navbar() {
       if (!active) return
       const clean = data?.username ? String(data.username).replace(/^@/, '') : null
       setUsername(clean || nextUser.email?.split('@')[0] || 'member')
+
+      // Check for recent messages on bookings the user is part of
+      const { count } = await supabase
+        .from('messages')
+        .select('id', { count: 'exact', head: true })
+        .neq('sender_id', nextUser.id)
+
+      if (active) {
+        setHasUnread((count ?? 0) > 0)
+      }
     }
 
     supabase.auth.getUser().then(({ data }) => {
@@ -64,6 +71,7 @@ export default function Navbar() {
     await supabase.auth.signOut()
     setUser(null)
     setUsername(null)
+    setHasUnread(false)
     setSigningOut(false)
     window.location.href = '/'
   }
@@ -81,66 +89,106 @@ export default function Navbar() {
 
           <nav
             aria-label="Primary navigation"
-            className="hidden md:flex items-center gap-5 text-xs font-semibold uppercase tracking-wider text-neutral-300"
+            className="hidden md:flex items-center gap-6 text-sm font-medium text-neutral-300"
           >
-            {LEFT_NAV_LINKS.map((item) => {
-              const isActive = pathname === item.href
-              return (
-                <Link
-                  key={item.href}
-                  href={item.href}
-                  className={`transition ${
-                    isActive ? 'text-white underline underline-offset-4' : 'hover:text-white'
-                  }`}
-                >
-                  {item.label}
-                </Link>
-              )
-            })}
+            <Link
+              href="/search"
+              className={`hover:text-white transition ${
+                pathname === '/search' ? 'text-white' : ''
+              }`}
+            >
+              Explore
+            </Link>
+
+            <div
+              className="relative"
+              onMouseEnter={() => setAboutOpen(true)}
+              onMouseLeave={() => setAboutOpen(false)}
+            >
+              <button
+                type="button"
+                onClick={() => setAboutOpen((prev) => !prev)}
+                className={`flex items-center gap-1 hover:text-white transition cursor-pointer ${
+                  pathname?.startsWith('/about') ||
+                  pathname?.startsWith('/advertise') ||
+                  pathname?.startsWith('/safety')
+                    ? 'text-white'
+                    : ''
+                }`}
+              >
+                About
+                <span className="text-[10px]">▾</span>
+              </button>
+
+              {aboutOpen && (
+                <div className="absolute left-0 top-full pt-2 w-44 z-50">
+                  <div className="rounded-xl border border-neutral-800 bg-neutral-950 p-1.5 shadow-xl">
+                    <Link
+                      href="/about"
+                      onClick={() => setAboutOpen(false)}
+                      className="block rounded-lg px-3 py-2 text-sm text-neutral-200 hover:bg-neutral-900 hover:text-white transition"
+                    >
+                      About
+                    </Link>
+                    <Link
+                      href="/advertise"
+                      onClick={() => setAboutOpen(false)}
+                      className="block rounded-lg px-3 py-2 text-sm text-neutral-200 hover:bg-neutral-900 hover:text-white transition"
+                    >
+                      Advertise
+                    </Link>
+                    <Link
+                      href="/safety"
+                      onClick={() => setAboutOpen(false)}
+                      className="block rounded-lg px-3 py-2 text-sm text-neutral-200 hover:bg-neutral-900 hover:text-white transition"
+                    >
+                      Safety
+                    </Link>
+                  </div>
+                </div>
+              )}
+            </div>
           </nav>
         </div>
 
-        <div className="flex items-center gap-4 text-xs font-semibold uppercase tracking-wider">
+        <div className="flex items-center gap-4 text-sm font-medium">
           {user ? (
             <>
-              {username && (
-                <span className="text-neutral-400 normal-case font-semibold">
-                  @{username}
-                </span>
-              )}
-              <a
-                href="/dashboard/profile"
-                className={`transition ${
-                  pathname === '/dashboard/profile'
-                    ? 'text-white underline underline-offset-4'
-                    : 'text-neutral-300 hover:text-white'
-                }`}
+              <Link
+                href="/dashboard/messages"
+                className="relative flex items-center gap-1.5 text-neutral-300 hover:text-white transition"
               >
-                Profile
-              </a>
-              <a
+                Messages
+                {hasUnread && (
+                  <span
+                    aria-label="New messages"
+                    className="h-2 w-2 rounded-full bg-emerald-400"
+                  />
+                )}
+              </Link>
+              <Link
                 href="/dashboard"
-                className="rounded-lg bg-white px-3.5 py-2 font-bold text-black hover:bg-neutral-200 transition"
+                className="text-neutral-300 hover:text-white transition"
               >
                 Dashboard
-              </a>
+              </Link>
+              <Link
+                href="/dashboard/profile"
+                className="text-neutral-300 hover:text-white transition"
+              >
+                {username ? `@${username}` : 'Profile'}
+              </Link>
               <button
                 type="button"
                 onClick={handleLogout}
                 disabled={signingOut}
-                className="text-neutral-300 hover:text-white transition disabled:opacity-50 cursor-pointer"
+                className="rounded-lg border border-neutral-800 px-3 py-1.5 text-xs font-semibold text-neutral-300 hover:border-neutral-600 hover:text-white transition disabled:opacity-50 cursor-pointer"
               >
-                {signingOut ? 'Logging Out...' : 'Log Out'}
+                {signingOut ? 'Signing Out...' : 'Log Out'}
               </button>
             </>
           ) : (
             <>
-              <Link
-                href={`/login?next=${encodeURIComponent('/dashboard/profile')}`}
-                className="text-neutral-300 hover:text-white transition"
-              >
-                Become Available
-              </Link>
               <Link
                 href="/login"
                 className="text-neutral-300 hover:text-white transition"
@@ -149,7 +197,7 @@ export default function Navbar() {
               </Link>
               <Link
                 href="/signup"
-                className="rounded-lg bg-white px-3.5 py-2 font-bold text-black hover:bg-neutral-200 transition"
+                className="rounded-lg bg-white px-3.5 py-2 text-xs font-bold text-black hover:bg-neutral-200 transition"
               >
                 Sign Up
               </Link>

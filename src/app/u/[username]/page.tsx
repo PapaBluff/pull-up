@@ -86,7 +86,7 @@ export default function CreatorStorefrontPage() {
   if (loading) {
     return (
       <div className="min-h-screen bg-black text-white flex items-center justify-center text-xs uppercase tracking-widest text-neutral-500">
-        LOADING PROFILE...
+        LOADING Profile...
       </div>
     )
   }
@@ -102,7 +102,7 @@ export default function CreatorStorefrontPage() {
           href="/search"
           className="rounded-xl bg-white px-5 py-3 text-xs font-bold uppercase tracking-wider text-black"
         >
-          EXPLORE
+          Explore
         </Link>
       </div>
     )
@@ -270,7 +270,7 @@ export default function CreatorStorefrontPage() {
                     href="/dashboard/profile"
                     className="inline-block rounded-xl bg-white px-6 py-3.5 text-xs font-extrabold uppercase tracking-wider text-black hover:bg-neutral-200 transition"
                   >
-                    EDIT PROFILE & RATE
+                    EDIT Profile & RATE
                   </Link>
                   <Link
                     href="/dashboard"
@@ -294,7 +294,7 @@ export default function CreatorStorefrontPage() {
         <div className="flex items-center gap-6 border-b border-neutral-900 text-xs font-semibold">
           {(
             [
-              { id: 'about', label: 'ABOUT' },
+              { id: 'about', label: 'About' },
               { id: 'services', label: 'SERVICES' },
               { id: 'reviews', label: 'REVIEWS' },
               { id: 'photos', label: 'PHOTOS' },

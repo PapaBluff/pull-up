@@ -632,7 +632,7 @@ function ExploreBoardContent({ basePath = '/' }: { basePath?: string }) {
               </div>
               <div>
                 <span className="inline-block rounded-xl bg-white px-4 py-2.5 text-xs font-extrabold uppercase tracking-wider text-black">
-                  EXPLORE
+                  Explore
                 </span>
               </div>
             </button>
@@ -667,7 +667,7 @@ function ExploreBoardContent({ basePath = '/' }: { basePath?: string }) {
               </div>
               <div>
                 <span className="inline-block rounded-xl bg-white px-4 py-2.5 text-xs font-extrabold uppercase tracking-wider text-black">
-                  FIND SOMEONE
+                  Find Someone
                 </span>
               </div>
             </button>
@@ -702,7 +702,7 @@ function ExploreBoardContent({ basePath = '/' }: { basePath?: string }) {
               </div>
               <div>
                 <span className="inline-block rounded-xl bg-white px-4 py-2.5 text-xs font-extrabold uppercase tracking-wider text-black">
-                  CREATE
+                  Create
                 </span>
               </div>
             </button>
@@ -721,7 +721,7 @@ function ExploreBoardContent({ basePath = '/' }: { basePath?: string }) {
               </div>
 <div className="space-y-2.5">
                 <p className="text-[11px] font-bold uppercase tracking-widest text-neutral-500">
-                  {activeCard === 'make' ? 'COLLABORATE ON' : 'FIND SOMEONE FOR'}
+                  {activeCard === 'make' ? 'COLLABORATE ON' : 'Find Someone FOR'}
                 </p>
                 <div className="flex flex-wrap gap-2">
                   {DO_CATEGORIES.filter((cat) => {

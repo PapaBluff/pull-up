@@ -198,7 +198,7 @@ export default function ProfileSettingsPage() {
   if (loading) {
     return (
       <div className="min-h-screen bg-black text-white flex items-center justify-center text-xs uppercase tracking-widest text-neutral-500">
-        LOADING PROFILE...
+        LOADING Profile...
       </div>
     )
   }
@@ -425,7 +425,7 @@ export default function ProfileSettingsPage() {
             disabled={saving}
             className="w-full rounded-2xl bg-white py-4 text-xs font-extrabold uppercase tracking-wider text-black hover:bg-neutral-200 transition disabled:opacity-50"
           >
-            {saving ? 'SAVING...' : 'SAVE PROFILE'}
+            {saving ? 'SAVING...' : 'SAVE Profile'}
           </button>
         </form>
       </main>

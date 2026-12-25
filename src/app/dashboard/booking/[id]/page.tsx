@@ -223,7 +223,7 @@ export default function BookingControlPanelPage() {
             ← All Bookings
           </Link>
           <Link href="/dashboard/telemetry" className="hover:text-white transition">
-            Live Telemetry →
+            Live Location →
           </Link>
         </div>
 
@@ -291,7 +291,7 @@ export default function BookingControlPanelPage() {
 
             <div>
               <p className="text-[11px] font-bold uppercase tracking-widest text-neutral-500">
-                Creator Payout & Fee
+                Creator Payout
               </p>
               <p className="mt-1 text-sm font-bold text-white">
                 ${creatorPayout.toFixed(2)} payout
@@ -383,7 +383,7 @@ export default function BookingControlPanelPage() {
                     className="inline-flex items-center gap-2 rounded-xl bg-emerald-400 px-5 py-2.5 text-xs font-black uppercase tracking-wider text-black hover:bg-emerald-300 disabled:opacity-50 transition"
                   >
                     <DollarSign className="h-4 w-4" />
-                    Release Escrow (${creatorPayout.toFixed(2)})
+                    Release Payment (${creatorPayout.toFixed(2)})
                   </button>
                 )}
               </div>
