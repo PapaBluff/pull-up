@@ -236,7 +236,9 @@ function ExploreBoardContent({ basePath = '/' }: { basePath?: string }) {
         }
       }
 
-      if (!profilesRes.error && profilesRes.data) {
+      if (profilesRes.error) {
+        console.error("Explore profiles query error:", profilesRes.error.message)
+      } else if (profilesRes.data) {
         setProfiles(profilesRes.data as TalentProfile[])
       }
 
@@ -443,7 +445,9 @@ function ExploreBoardContent({ basePath = '/' }: { basePath?: string }) {
 
       const matchesCity =
         selectedCity === "All" ||
-        (person.city || "").toLowerCase().includes(selectedCity.split(",")[0].toLowerCase())
+        !person.city ||
+        person.city.trim() === "" ||
+        person.city.toLowerCase().includes(selectedCity.split(",")[0].toLowerCase())
       return matchesQuery && matchesCity
     })
 
