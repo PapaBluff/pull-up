@@ -604,92 +604,35 @@ function ExploreBoardContent({ basePath = '/' }: { basePath?: string }) {
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-            {/* GO SOMEWHERE CARD */}
-            <button
-              type="button"
-              onClick={() => selectMode('go')}
-              className={`text-left rounded-2xl border p-6 transition flex flex-col justify-between gap-6 cursor-pointer ${
-                mode === 'go'
-                  ? 'border-white bg-neutral-900'
-                  : 'border-neutral-800 bg-neutral-950 hover:border-neutral-600'
-              }`}
-            >
-              <div className="space-y-2">
-                <div className="flex items-center justify-between">
-                  <span className="text-lg font-black tracking-tight uppercase">
-                    GO SOMEWHERE
-                  </span>
-                  {mode === 'go' && (
-                    <span className="rounded-full bg-white px-2.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-black">
-                      ACTIVE
-                    </span>
-                  )}
-                </div>
-                <p className="text-sm text-neutral-400 leading-relaxed">
-                  Find someone to attend an event or experience with you.
-                </p>
-              </div>
-            </button>
+            {/* Go Somewhere */}
+            <div className="rounded-2xl border border-neutral-800 bg-neutral-950 p-6 space-y-2">
+              <h2 className="text-lg font-black tracking-tight text-white">
+                Go Somewhere
+              </h2>
+              <p className="text-sm text-neutral-400 leading-relaxed">
+                Find someone to pull up to a concert, game, dinner, or event with you so you never have to go alone.
+              </p>
+            </div>
 
-            {/* DO SOMETHING CARD */}
-            <button
-              type="button"
-              onClick={() => {
-                selectMode('do')
-                setActiveCard('do')
-              }}
-              className={`text-left rounded-2xl border p-6 transition flex flex-col justify-between gap-6 cursor-pointer ${
-                activeCard === 'do'
-                  ? 'border-white bg-neutral-900'
-                  : 'border-neutral-800 bg-neutral-950 hover:border-neutral-600'
-              }`}
-            >
-              <div className="space-y-2">
-                <div className="flex items-center justify-between">
-                  <span className="text-lg font-black tracking-tight uppercase">
-                    DO SOMETHING
-                  </span>
-                  {activeCard === 'do' && (
-                    <span className="rounded-full bg-white px-2.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-black">
-                      ACTIVE
-                    </span>
-                  )}
-                </div>
-                <p className="text-sm text-neutral-400 leading-relaxed">
-                  Find someone to help, create, work or experience something with you.
-                </p>
-              </div>
-            </button>
+            {/* Do Something */}
+            <div className="rounded-2xl border border-neutral-800 bg-neutral-950 p-6 space-y-2">
+              <h2 className="text-lg font-black tracking-tight text-white">
+                Do Something
+              </h2>
+              <p className="text-sm text-neutral-400 leading-relaxed">
+                Book an extra set of hands, a workout partner, a local guide, or someone to experience an activity with you.
+              </p>
+            </div>
 
-            {/* MAKE SOMETHING CARD */}
-            <button
-              type="button"
-              onClick={() => {
-                selectMode('do')
-                setActiveCard('make')
-              }}
-              className={`text-left rounded-2xl border p-6 transition flex flex-col justify-between gap-6 cursor-pointer ${
-                activeCard === 'make'
-                  ? 'border-white bg-neutral-900'
-                  : 'border-neutral-800 bg-neutral-950 hover:border-neutral-600'
-              }`}
-            >
-              <div className="space-y-2">
-                <div className="flex items-center justify-between">
-                  <span className="text-lg font-black tracking-tight uppercase whitespace-nowrap">
-                    MAKE SOMETHING
-                  </span>
-                  {activeCard === 'make' && (
-                    <span className="rounded-full bg-white px-2.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-black">
-                      ACTIVE
-                    </span>
-                  )}
-                </div>
-                <p className="text-sm text-neutral-400 leading-relaxed">
-                  Find a creator, extra, photographer, or collaborator to build with you.
-                </p>
-              </div>
-            </button>
+            {/* Make Something */}
+            <div className="rounded-2xl border border-neutral-800 bg-neutral-950 p-6 space-y-2">
+              <h2 className="text-lg font-black tracking-tight text-white">
+                Make Something
+              </h2>
+              <p className="text-sm text-neutral-400 leading-relaxed">
+                Team up with photographers, videographers, creators, musicians, or collaborators to bring a project to life.
+              </p>
+            </div>
           </div>
         </section>
 
