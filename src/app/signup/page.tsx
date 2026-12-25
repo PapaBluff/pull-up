@@ -112,13 +112,6 @@ export default function SignupPage() {
       return
     }
 
-    if (photoFiles.length < MIN_PHOTOS) {
-      setErrorMsg(
-        `Please upload at least ${MIN_PHOTOS} photos (${photoFiles.length}/${MIN_PHOTOS} added).`
-      )
-      return
-    }
-
     setLoading(true)
 
     // 1. Check if handle or full name is already taken
@@ -174,21 +167,16 @@ export default function SignupPage() {
     if (data.user) {
       try {
         const avatarUrl = await uploadToProfileMedia(avatarFile, 'avatars', data.user.id)
-        const photoUrls = await Promise.all(
-          photoFiles.map((file) => uploadToProfileMedia(file, 'photos', data.user!.id))
-        )
-
         await supabase.from('profiles').upsert({
           id: data.user.id,
           full_name: cleanName,
           username: cleanHandle,
           role,
           avatar_url: avatarUrl,
-          photos: photoUrls,
-        })
+})
       } catch {
         setErrorMsg(
-          'Your account was created, but some photos failed to upload. Please try uploading them in your Profile.'
+          'Your account was created, but your profile picture failed to upload. You can update it in your Profile.'
         )
         setLoading(false)
         return
