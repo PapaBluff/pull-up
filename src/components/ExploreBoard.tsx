@@ -420,7 +420,6 @@ function ExploreBoardContent({ basePath = '/' }: { basePath?: string }) {
 
   const filteredProfiles = useMemo(() => {
     const matched = profiles.filter((person) => {
-      if (userId && person.id === userId) return false;
       const q = query.trim().toLowerCase()
       const matchesQuery =
         !q ||
@@ -887,7 +886,7 @@ function ExploreBoardContent({ basePath = '/' }: { basePath?: string }) {
 
             {!selectedEvent && <hr className="border-neutral-900" />}
 
-            {/* PEOPLE AVAILABLE */}
+            {/* People Available */}
             <section ref={peopleSectionRef} className="space-y-4 scroll-mt-24">
               {selectedEvent ? (
                 <div className="rounded-2xl border border-white/20 bg-neutral-950 p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -921,7 +920,7 @@ function ExploreBoardContent({ basePath = '/' }: { basePath?: string }) {
               ) : (
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <h2 className="text-xs font-bold uppercase tracking-widest text-neutral-400">
-                    PEOPLE AVAILABLE
+                    People Available
                   </h2>
                   <span className="text-xs text-neutral-500">
                     {filteredProfiles.length} available
