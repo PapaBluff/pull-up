@@ -629,11 +629,6 @@ function ExploreBoardContent({ basePath = '/' }: { basePath?: string }) {
                   Find someone to attend an event or experience with you.
                 </p>
               </div>
-              <div>
-                <span className="inline-block rounded-xl bg-white px-4 py-2.5 text-xs font-extrabold uppercase tracking-wider text-black">
-                  Explore
-                </span>
-              </div>
             </button>
 
             {/* DO SOMETHING CARD */}
@@ -663,11 +658,6 @@ function ExploreBoardContent({ basePath = '/' }: { basePath?: string }) {
                 <p className="text-sm text-neutral-400 leading-relaxed">
                   Find someone to help, create, work or experience something with you.
                 </p>
-              </div>
-              <div>
-                <span className="inline-block rounded-xl bg-white px-4 py-2.5 text-xs font-extrabold uppercase tracking-wider text-black">
-                  Find Someone
-                </span>
               </div>
             </button>
 
@@ -699,11 +689,6 @@ function ExploreBoardContent({ basePath = '/' }: { basePath?: string }) {
                   Find a creator, extra, photographer, or collaborator to build with you.
                 </p>
               </div>
-              <div>
-                <span className="inline-block rounded-xl bg-white px-4 py-2.5 text-xs font-extrabold uppercase tracking-wider text-black">
-                  Create
-                </span>
-              </div>
             </button>
           </div>
         </section>
@@ -720,7 +705,7 @@ function ExploreBoardContent({ basePath = '/' }: { basePath?: string }) {
               </div>
 <div className="space-y-2.5">
                 <p className="text-[11px] font-bold uppercase tracking-widest text-neutral-500">
-                  {activeCard === 'make' ? 'COLLABORATE ON' : 'Find Someone FOR'}
+                  {activeCard === 'make' ? 'Collaborate On' : 'Find Someone For'}
                 </p>
                 <div className="flex flex-wrap gap-2">
                   {DO_CATEGORIES.filter((cat) => {
