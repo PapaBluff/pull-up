@@ -12,6 +12,7 @@ interface CreatorProfile extends SharedProfileData {
   completed_count?: number | null
   services?: Array<{ title: string; price: number }> | null
   gallery_urls?: string[] | null
+  photos?: string[] | null
 }
 
 type ProfileTab = 'about' | 'services' | 'reviews' | 'photos'
@@ -345,6 +346,33 @@ export default function CreatorStorefrontPage() {
                   <span className="font-semibold text-white">{service.title}</span>
                   <span className="font-bold text-neutral-200">{service.price > 0 ? `From ${service.price}` : 'Open / Free'}</span>
                 </div>
+              ))}
+            </div>
+          </section>
+        )}
+
+        {activeTab === 'about' && photos.length > 0 && (
+          <section className="space-y-4 pb-8 border-b border-neutral-900">
+            <div className="flex items-center justify-between">
+              <h2 className="text-xs font-semibold text-neutral-400">
+                Photos ({photos.length})
+              </h2>
+              <button
+                type="button"
+                onClick={() => setActiveTab('photos')}
+                className="text-xs font-semibold text-neutral-400 hover:text-white transition cursor-pointer"
+              >
+                View All
+              </button>
+            </div>
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
+              {photos.slice(0, 6).map((src, idx) => (
+                <img
+                  key={`preview-${src}-${idx}`}
+                  src={src}
+                  alt={`${displayName} photo ${idx + 1}`}
+                  className="h-44 w-full rounded-2xl object-cover border border-neutral-800"
+                />
               ))}
             </div>
           </section>

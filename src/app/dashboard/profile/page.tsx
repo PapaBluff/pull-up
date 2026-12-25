@@ -9,6 +9,7 @@ export default function ProfileSettingsPage() {
 
   const [userId, setUserId] = useState<string | null>(null)
   const [avatarUrl, setAvatarUrl] = useState<string | null>(null)
+  const [photos, setPhotos] = useState<string[]>([])
   const [uploadingAvatar, setUploadingAvatar] = useState(false)
   const [fullName, setFullName] = useState('')
   const [username, setUsername] = useState('')
@@ -45,7 +46,7 @@ export default function ProfileSettingsPage() {
 
       const { data } = await supabase
         .from('profiles')
-        .select('full_name, username, bio, city, category, phone_number, hourly_rate, stripe_account_id, avatar_url')
+        .select('full_name, username, bio, city, category, phone_number, hourly_rate, stripe_account_id, avatar_url, photos')
         .eq('id', user.id)
         .maybeSingle()
 
@@ -61,6 +62,7 @@ export default function ProfileSettingsPage() {
         setHourlyRate(data.hourly_rate != null ? String(data.hourly_rate) : '0')
         setStripeAccountId(data.stripe_account_id || null)
         setAvatarUrl(data.avatar_url || null)
+        setPhotos(Array.isArray(data.photos) ? data.photos : [])
       }
 
       setLoading(false)
@@ -428,6 +430,27 @@ export default function ProfileSettingsPage() {
             {saving ? 'SAVING...' : 'SAVE Profile'}
           </button>
         </form>
+
+      {photos.length > 0 && (
+        <section className="space-y-3 pt-6 border-t border-neutral-900">
+          <div className="flex items-center justify-between">
+            <h2 className="text-xs font-semibold text-neutral-400">
+              Uploaded Gallery ({photos.length})
+            </h2>
+          </div>
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+            {photos.map((src, idx) => (
+              <img
+                key={`${src}-${idx}`}
+                src={src}
+                alt={`Gallery photo ${idx + 1}`}
+                className="h-40 w-full rounded-xl object-cover border border-neutral-800"
+              />
+            ))}
+          </div>
+        </section>
+      )}
+
       </main>
     </div>
   )
