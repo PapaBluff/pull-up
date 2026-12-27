@@ -14,10 +14,10 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html lang="en">
-      <body className="min-h-screen bg-[#070708] text-white selection:bg-[#FF1493] selection:text-white">
+    <html lang="en" className="bg-[#070708]">
+      <body className="min-h-screen bg-[#070708] text-white antialiased selection:bg-[#FF1493] selection:text-white">
         {/* Single Global Navbar */}
-        <header className="border-b border-neutral-800 px-6 py-4 lg:px-10">
+        <header className="border-b border-neutral-800 bg-[#070708] px-6 py-4 lg:px-10">
           <div className="mx-auto flex max-w-5xl items-center justify-between gap-4">
             <Link
               href="/"
@@ -45,7 +45,7 @@ export default function RootLayout({
         {children}
 
         {/* Single Global Footer */}
-        <footer className="border-t border-neutral-900 px-6 py-10 lg:px-10">
+        <footer className="border-t border-neutral-900 bg-[#070708] px-6 py-10 lg:px-10">
           <div className="mx-auto flex max-w-5xl flex-col items-start justify-between gap-8 sm:flex-row sm:items-center">
             <div>
               <p className="text-sm font-black tracking-[0.22em] text-white uppercase">
@@ -91,4 +91,5 @@ export default function RootLayout({
     </html>
   );
 }
+
 
